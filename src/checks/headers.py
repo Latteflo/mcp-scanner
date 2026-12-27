@@ -23,7 +23,6 @@ MCP-HDR-001  Missing HTTP Security Headers
 import sys
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer

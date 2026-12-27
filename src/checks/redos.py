@@ -60,6 +60,9 @@ _BASELINE_INPUT = "safe_input_xyz"
 # Round-trip threshold that signals delay (seconds above baseline)
 _DELAY_THRESHOLD_S = 2.0
 
+# A normal call this quick needs no second measurement
+_FAST_S = 0.5
+
 # Hard ceiling for individual probes so we don't hang
 _PROBE_TIMEOUT_S = 8.0
 
@@ -109,6 +112,23 @@ async def _timed_call(server: MCPServer, tool: str, param: str, value: str) -> f
     return time.monotonic() - t0
 
 
+async def _fastest_call(
+    server: MCPServer, tool: str, param: str, value: str, attempts: int, enough: float
+) -> float:
+    """
+    Fastest of several calls, stopping at one quicker than ``enough``.
+
+    Other traffic can only make a call slower, so the fastest one says most about
+    the input. A single call to a busy server could hide a delay or fake one.
+    """
+    fastest = float("inf")
+    for _ in range(attempts):
+        fastest = min(fastest, await _timed_call(server, tool, param, value))
+        if fastest < enough:
+            break
+    return fastest
+
+
 async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
     """Check for ReDoS vulnerabilities in tool input schema regex patterns."""
     if not server.tools:
@@ -138,7 +158,6 @@ async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
 
             logger.debug(f"Suspicious pattern in {tool}.{param}: {pattern!r} ({risk_label})")
 
-            # Measure baseline
             # A successful probe ties up the server, so never do this unasked.
             if not server.active_probing:
                 return skip(
@@ -147,11 +166,14 @@ async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
                     incomplete=True,
                 )
 
-            baseline = await _timed_call(server, tool, param, _BASELINE_INPUT)
+            baseline = await _fastest_call(server, tool, param, _BASELINE_INPUT, 3, _FAST_S)
+            if baseline >= _DELAY_THRESHOLD_S:
+                return skip("the server answers too slowly to measure a delay", incomplete=True)
 
-            # Measure worst-case
-            worst = _worst_case_input(pattern)
-            attack_time = await _timed_call(server, tool, param, worst)
+            # Measure worst-case. Only a delay that repeats counts.
+            attack_time = await _fastest_call(
+                server, tool, param, _worst_case_input(pattern), 2, baseline + _DELAY_THRESHOLD_S
+            )
 
             delay = attack_time - baseline
             if delay >= _DELAY_THRESHOLD_S:

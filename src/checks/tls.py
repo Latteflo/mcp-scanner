@@ -22,7 +22,6 @@ import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))

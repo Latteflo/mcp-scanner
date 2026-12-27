@@ -124,7 +124,7 @@
   .progress-log .log-warn { color: #f6e05e; }
   .progress-log .log-info { color: #63b3ed; }
   .progress-log .log-skip { color: #a0aec0; }
-  .scan-option { display: flex; align-items: center; gap: 8px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .form-group label.scan-option { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; font-size: 13px; text-transform: none; letter-spacing: 0; margin-bottom: 6px; }
   .scan-option input { width: auto; }
 
   .server-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
@@ -428,15 +428,15 @@
               </select>
             </div>
           </div>
-          <div class="form-row">
+          <div class="form-row mt-12">
             <div class="form-group" style="flex:2">
               <label for="auth-token">Bearer token (optional)</label>
               <input id="auth-token" type="password" autocomplete="off" placeholder="For servers that require a login">
             </div>
             <div class="form-group">
               <label>Options</label>
-              <label class="scan-option"><input type="checkbox" id="opt-active"> Also call tools that may change something</label>
-              <label class="scan-option"><input type="checkbox" id="opt-insecure"> Accept untrusted TLS certificates</label>
+              <label class="scan-option"><input type="checkbox" id="opt-active"> <span>Also call tools that may change or delete data (test instances only)</span></label>
+              <label class="scan-option"><input type="checkbox" id="opt-insecure"> <span>Accept untrusted TLS certificates</span></label>
             </div>
           </div>
           <div class="flex-end mt-12">

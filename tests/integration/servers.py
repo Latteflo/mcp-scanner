@@ -23,14 +23,14 @@ calls: list[tuple[str, str]] = []
 
 
 @contextlib.contextmanager
-def running(app):
+def running(app, certificate=None):
     """Serve an ASGI app on a free loopback port; yields its base URL."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error",
-                       timeout_graceful_shutdown=1)
+                       timeout_graceful_shutdown=1, ssl_certfile=certificate)
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -40,7 +40,7 @@ def running(app):
             raise RuntimeError("test server did not start")
         time.sleep(0.02)
     try:
-        yield f"http://127.0.0.1:{port}"
+        yield f"{'https' if certificate else 'http'}://127.0.0.1:{port}"
     finally:
         server.should_exit = True
         thread.join(5)

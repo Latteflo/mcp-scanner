@@ -24,7 +24,6 @@ MCP-DOS-001  Unbounded Tool Output (Context Stuffing / Resource Exhaustion)
       argument calls that any legitimate client would make.
 """
 
-import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -52,7 +51,6 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
 
     findings: list[str] = []
     worst_size = 0
-    worst_tool = ""
 
     # Check tool count
     if len(server.tools) > _EXCESSIVE_TOOL_COUNT:
@@ -75,7 +73,6 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
 
             if size > worst_size:
                 worst_size = size
-                worst_tool = tool
 
             if size >= _LARGE_RESPONSE_BYTES:
                 kb = size // 1024

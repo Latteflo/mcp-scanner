@@ -3,7 +3,7 @@
 [![Tests](https://github.com/Latteflo/mcp-scanner/workflows/Tests/badge.svg)](https://github.com/Latteflo/mcp-scanner/actions)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-0.3.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
 
 Security auditing tool for [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) servers. Detects authentication gaps, injection risks, AI-specific attack vectors (tool poisoning, indirect prompt injection), and maps findings to compliance frameworks.
 
@@ -13,41 +13,48 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 
 ## Features
 
-### Security Checks (27 total)
+### Security Checks
 
-| ID | Check | Severity |
-|----|-------|----------|
-| MCP-AUTH-001 | Missing authentication | CRITICAL |
-| MCP-CRYPTO-001 | Unencrypted transport | HIGH |
-| MCP-CORS-001 | CORS misconfiguration | HIGH |
-| MCP-RATE-001 | No rate limiting | HIGH |
-| MCP-INJ-001 | SQL injection | CRITICAL |
-| MCP-INJ-003 | Command injection | CRITICAL |
-| MCP-INJ-005 | Path traversal | CRITICAL |
-| MCP-INJ-007 | XML External Entity (XXE) | CRITICAL |
-| MCP-AUTHZ-001 | Sensitive tool exposure | CRITICAL |
-| MCP-CONFIG-001 | Default port in use | LOW |
-| MCP-INFO-001 | Version disclosure | INFO |
-| MCP-AI-001 | Tool description poisoning | HIGH |
-| MCP-AI-002 | Over-permissive tool schema | MEDIUM |
-| MCP-AI-003 | Indirect prompt injection | HIGH |
-| MCP-AI-004 | System prompt leakage | HIGH |
-| MCP-AI-005 | Confused deputy / tool chaining | HIGH |
-| MCP-SSRF-001 | SSRF via tool parameters | HIGH |
-| MCP-HDR-001 | Missing security headers | LOW |
-| MCP-ERR-001 | Verbose error disclosure | MEDIUM |
-| MCP-DEBUG-001 | Debug endpoint exposure | MEDIUM |
-| MCP-JWT-001 | JWT authentication bypass (alg:none) | CRITICAL |
-| MCP-CAP-001 | Dangerous capability exposure | HIGH |
-| MCP-DOS-001 | Unbounded tool output | MEDIUM |
-| MCP-DOS-002 | ReDoS via schema regex | HIGH |
-| MCP-PROTO-001 | Protocol version not enforced | LOW |
-| MCP-RES-001 | Resource URI path traversal | CRITICAL |
-| MCP-OAUTH-001 | OAuth scope bypass | HIGH |
+27 checks. The severity shown is the usual one; what a scan finds can raise or lower it.
+
+| Check | Finding IDs | Severity |
+|-------|-------------|----------|
+| Missing authentication | MCP-AUTH-001 | CRITICAL |
+| Unencrypted transport | MCP-CRYPTO-001 | HIGH |
+| Sensitive tool exposure | MCP-AUTHZ-001 | CRITICAL |
+| Default port and version disclosure | MCP-CONFIG-001, MCP-INFO-001 | LOW |
+| Dangerous capability exposure | MCP-CAP-001 | HIGH |
+| Tool description poisoning | MCP-AI-001 | HIGH |
+| Over-permissive tool schema | MCP-AI-002 | MEDIUM |
+| Indirect prompt injection | MCP-AI-003 | HIGH |
+| TLS version and certificate | MCP-TLS-001, MCP-TLS-002 | HIGH |
+| CORS misconfiguration | MCP-CORS-001, MCP-CORS-002, MCP-CORS-003 | HIGH |
+| Missing security headers | MCP-HDR-001 | LOW |
+| Debug endpoint exposure | MCP-DEBUG-001 | MEDIUM |
+| Verbose error disclosure | MCP-ERR-001 | MEDIUM |
+| Protocol version not enforced | MCP-PROTO-001 | LOW |
+| JWT authentication bypass | MCP-JWT-001 | CRITICAL |
+| OAuth scope bypass | MCP-OAUTH-001 | HIGH |
+| SQL injection | MCP-INJ-001 | CRITICAL |
+| Command injection | MCP-INJ-003 | CRITICAL |
+| Path traversal in tools | MCP-INJ-005 | CRITICAL |
+| XML external entities | MCP-INJ-007 | CRITICAL |
+| Path traversal in resource URIs | MCP-RES-001 | CRITICAL |
+| Server-side request forgery | MCP-SSRF-001 | HIGH |
+| System prompt leakage | MCP-AI-004 | HIGH |
+| Confused deputy / tool chaining | MCP-AI-005 | HIGH |
+| Unbounded tool output | MCP-DOS-001 | MEDIUM |
+| No rate limiting | MCP-RATE-001, MCP-RATE-002 | HIGH |
+| ReDoS via schema regex | MCP-DOS-002 | HIGH |
 
 ### Transport Support
-- HTTP/HTTPS JSON-RPC 2.0
-- SSE (Server-Sent Events) — used by Claude Desktop and VS Code MCP integrations
+- Streamable HTTP, protocol versions 2026-07-28 (stateless) and 2025-11-25 and earlier (sessions)
+- HTTP+SSE, the older transport
+
+Servers that only speak stdio cannot be scanned.
+
+### Honest results
+Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or `--active` needed, or requests that failed. A compliance control counts as passing only if its checks really ran.
 
 ### Report Formats
 - Terminal (default)
@@ -72,15 +79,14 @@ Every finding is automatically mapped to applicable controls across:
 The easiest way to use the scanner — no CLI knowledge required:
 
 ```bash
-pip install mcp-scanner
 mcp-scanner serve
 ```
 
 Opens `http://localhost:8080` automatically.
 
 **What you get:**
-- Enter a target URL and pick a compliance framework
-- Live progress bar tracking each of the 27 checks as they run
+- Enter a target URL, an optional bearer token and a compliance framework
+- Live progress of every check, including the ones that were skipped and why
 - Findings stream in real time — expand any finding for description, evidence, remediation, and compliance controls
 - **Results** — severity summary cards, donut chart, category bar chart, full findings list
 - **Compliance** — per-framework score cards, coverage overview, control-level breakdown
@@ -96,24 +102,18 @@ mcp-scanner serve --no-browser  # headless / server use
 
 ## Installation
 
-### pip (recommended)
-```bash
-pip install mcp-scanner
-mcp-scanner scan --target http://localhost:3000
-```
+The scanner is not on PyPI yet, so install it from this repository. Python 3.10 or newer.
 
-### From source
 ```bash
-git clone https://github.com/Latteflo/mcp-scanner.git
-cd mcp-scanner
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python src/main.py scan --target http://localhost:3000
+pip install git+https://github.com/Latteflo/mcp-scanner.git
+mcp-scanner scan --target http://localhost:3000/mcp
 ```
 
 ### Docker
 ```bash
-make build && make demo
+make demo                                    # scan the bundled vulnerable server
+make scan TARGET=http://localhost:3000/mcp   # report goes to reports/
+make up                                      # dashboard on http://localhost:8080
 ```
 
 ---
@@ -131,9 +131,22 @@ mcp-scanner scan --target http://localhost:3000 --format sarif --output results.
 # HTML report
 mcp-scanner scan --target http://localhost:3000 --format html --output report.html
 
-# Scan an SSE endpoint (Claude Desktop / VS Code)
-mcp-scanner scan --target http://localhost:3000/sse
+# Server that requires a login (MCP_TOKEN keeps the token out of your shell history)
+MCP_TOKEN=... mcp-scanner scan --target https://example.com/mcp
 ```
+
+If the target has no path, `/mcp` and `/sse` are tried as well.
+
+| Option | Meaning |
+|--------|---------|
+| `--token` / `MCP_TOKEN` | Bearer token for servers that require a login |
+| `--active` | Also call tools that may change something. See below |
+| `--insecure` | Accept untrusted TLS certificates |
+| `--plugin-dir DIR` | Also run your own checks. This runs the Python code in `DIR` |
+
+### What a scan does to the server
+
+Some checks only work by calling tools. By default, the scanner calls only tools that look read-only, judging by their annotations and names. With `--active` it calls **every** tool, which can send messages, write files or delete data. Use it only on a test instance.
 
 ### Baseline / diff mode
 ```bash
@@ -164,20 +177,26 @@ mcp-scanner checks
 ### Exit codes (for CI/CD)
 | Code | Meaning |
 |------|---------|
-| 0 | No findings |
+| 0 | No HIGH or CRITICAL findings |
 | 1 | HIGH severity findings present |
 | 2 | CRITICAL severity findings present |
-| 3 | Could not connect to target |
+| 3 | The scan could not be completed: no connection, or checks whose requests failed |
+
+Skipped checks do not change the exit code; the output lists them.
+
+### Your own checks
+See [`plugins/example_headers_check.py`](plugins/example_headers_check.py), then run with `--plugin-dir plugins`.
 
 ---
 
 ## Testing the Scanner
 
-The repo ships an intentionally vulnerable MCP server that triggers all 27 checks. Use it to verify the scanner works or to develop new checks.
+The repo ships an intentionally vulnerable MCP server that triggers every check except the TLS one. Use it to verify the scanner works or to develop new checks.
 
 > **Warning:** This server contains real vulnerabilities by design. Run it only in an isolated environment — never expose it to the internet.
 
 ### Start the test server
+It listens on localhost only and needs `aiohttp`, which the scanner installs.
 ```bash
 # Default port 3000 (also triggers MCP-CONFIG-001)
 python examples/vulnerable_server_http.py
@@ -188,7 +207,7 @@ MCP_PORT=3001 python examples/vulnerable_server_http.py
 
 ### Run the scanner against it
 ```bash
-python src/main.py scan --target http://localhost:3000
+mcp-scanner scan --target http://localhost:3000 --active
 
 # Expected output
 # ┌──────────┬───────┐
@@ -224,93 +243,56 @@ python src/main.py scan --target http://localhost:3000
 
 ## CI/CD Integration
 
-### GitHub Actions with SARIF upload
 ```yaml
 # .github/workflows/mcp-security.yml
 name: MCP Security Scan
-on: [push, pull_request]
+on: [push]
+
+permissions:
+  contents: read
+  security-events: write
 
 jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      # Start your server here
+      - uses: Latteflo/mcp-scanner@main
         with:
-          python-version: "3.11"
-      - run: pip install mcp-scanner
-      - run: |
-          mcp-scanner scan \
-            --target ${{ secrets.MCP_SERVER_URL }} \
-            --format sarif \
-            --output results.sarif
+          target: http://localhost:3000/mcp
+          token: ${{ secrets.MCP_TOKEN }}   # optional
+          # active: 'true'                  # only for a test instance
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: results.sarif
+          sarif_file: mcp-scan.sarif
 ```
 
-Findings appear inline on pull requests in the GitHub Security tab.
-
-### Fail the build on critical findings
-```yaml
-      - run: |
-          mcp-scanner scan --target ${{ secrets.MCP_SERVER_URL }}
-          # exits 2 if CRITICAL, 1 if HIGH, 0 if clean
-```
+The job fails on HIGH and CRITICAL findings and on incomplete scans. Findings appear in the GitHub Security tab.
 
 ---
 
-## Testing
+## Development
+
 ```bash
-python -m pytest -v                           # all 125 tests
-python -m pytest tests/test_checks/ -v       # check-level tests only
-python -m pytest --cov=src --cov-report=html  # with coverage
+git clone https://github.com/Latteflo/mcp-scanner.git && cd mcp-scanner
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+pytest                                     # everything
+pytest --ignore=tests/integration          # fast: no servers
+pytest tests/integration/test_scan.py      # full scans of real MCP servers on localhost
+ruff check .
 ```
 
----
+How a scan works:
 
-## Architecture
+1. `scanner/discovery.py` connects through `utils/transport.py`, which negotiates the protocol version and transport.
+2. `scanner/analyzer.py` runs every check in `checks/registry.py` and records a result for each: finding, passed, skipped or error.
+3. `scanner/reporter.py`, `scanner/pdf_reporter.py`, `compliance/` and the dashboard in `web/` all show those same results.
 
-```
-mcp-scanner/
-├── .github/
-│   ├── CONTRIBUTING.md
-│   ├── SECURITY.md
-│   ├── ISSUE_TEMPLATE/
-│   └── workflows/          # CI: tests, code quality, security scan
-├── docker/
-│   ├── Dockerfile
-│   ├── Dockerfile.test-server
-│   └── docker-compose.yml
-├── docs/
-│   ├── CHANGELOG.md
-│   ├── API.md
-│   ├── COMPLIANCE.md
-│   └── USAGE.md
-├── examples/
-│   └── vulnerable_server_http.py  # Intentionally vulnerable server (all 27 checks)
-├── plugins/
-│   └── example_headers_check.py   # Custom check plugin example
-├── src/
-│   ├── main.py              # Click CLI: scan, compliance, frameworks, checks
-│   ├── checks/              # 19 check modules (one per vulnerability class)
-│   ├── scanner/
-│   │   ├── discovery.py     # HTTP + SSE transport detection, tool schema extraction
-│   │   ├── analyzer.py      # Orchestrates all 27 checks
-│   │   ├── reporter.py      # JSON / HTML / SARIF / terminal output
-│   │   └── pdf_reporter.py  # PDF: A4 layout, cover, exec summary, remediation plan
-│   ├── compliance/
-│   │   ├── frameworks.py    # 50+ controls across 6 frameworks
-│   │   ├── mapper.py        # Vulnerability → framework control mapping
-│   │   └── reporter.py      # Compliance report formats
-│   ├── web/
-│   │   ├── app.py           # FastAPI backend: SSE streaming, scan lifecycle, export
-│   │   └── static/
-│   │       └── index.html   # Self-contained SPA — no CDN, works offline
-│   └── models/              # MCPServer, Vulnerability, ScanReport
-└── tests/                   # 125 tests across checks, compliance, models, scanner
-```
+To add a check, write a function in `src/checks/`, send requests with `mcp_post`, and add it to `CHECKS` in `registry.py`.
 
 ---
 

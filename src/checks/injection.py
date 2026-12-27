@@ -6,7 +6,7 @@ Tests for SQL injection, command injection, and path traversal
 import re
 import sys
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional
 
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))

@@ -4,7 +4,7 @@
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, email: [your-email@example.com]
+Instead, use [private vulnerability reporting](https://github.com/Latteflo/mcp-scanner/security/advisories/new).
 
 Please include:
 - Description of the vulnerability
@@ -46,7 +46,7 @@ We practice coordinated vulnerability disclosure. We will:
 
 1. **Always obtain authorization** before scanning
 2. **Document scope** and timing of scans
-3. **Use appropriate flags** (`--allow-private`, `--insecure`) only when needed
+3. **Use appropriate flags** (`--active`, `--insecure`) only when needed
 4. **Protect reports** - they contain sensitive vulnerability data
 5. **Keep updated** - use the latest version
 
@@ -64,10 +64,16 @@ We practice coordinated vulnerability disclosure. We will:
 - Can be disabled with `--insecure` flag for testing
 - Only disable when scanning trusted test environments
 
-### SSRF Protection
-- Private IPs blocked by default
-- Cloud metadata endpoints always blocked
-- Use `--allow-private` only for authorized internal scans
+### What a scan does to the server
+- By default, only tools that appear to be read-only are called
+- `--active` calls every tool, including ones that may write, delete or send
+- Redirects to another origin are not followed, so a token stays with its server
+
+### Plugins
+- `--plugin-dir` runs the Python code in that directory; only use code you trust
+
+### Dashboard
+- `mcp-scanner serve` has no login. Keep it on `127.0.0.1`
 
 ### Examples Directory
 The `examples/` directory contains **intentionally vulnerable** code for testing the scanner. **Never** use this code in production.

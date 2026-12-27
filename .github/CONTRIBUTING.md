@@ -25,13 +25,11 @@ Thank you for your interest in contributing! 🎉
 3. **Make your changes**
    - Write tests for new features
    - Update documentation
-   - Follow code style (Black)
 
 4. **Run tests**
 ```bash
    pytest
-   black src/ tests/
-   ruff check src/ tests/
+   ruff check .
 ```
 
 5. **Commit with conventional commits**
@@ -49,8 +47,8 @@ Thank you for your interest in contributing! 🎉
 ## Development Setup
 ```bash
 # Clone your fork
-git clone https://github.com/YOUR_USERNAME/mpc-security-scanner.git
-cd mpc-security-scanner
+git clone https://github.com/YOUR_USERNAME/mcp-scanner.git
+cd mcp-scanner
 
 # Create virtual environment
 python -m venv .venv
@@ -65,7 +63,6 @@ pytest
 
 ## Code Style
 
-- Use **Black** for formatting
 - Use **Ruff** for linting
 - Write **type hints**
 - Add **docstrings** to functions

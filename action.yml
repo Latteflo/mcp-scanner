@@ -1,5 +1,40 @@
 name: 'MCP Security Scanner'
-description: 'Scan MCP servers for vulnerabilities'
+description: 'Scan an MCP server for vulnerabilities'
+
+inputs:
+  target:
+    description: 'URL of the MCP server'
+    required: true
+  token:
+    description: 'Bearer token, for servers that require a login'
+    default: ''
+  active:
+    description: 'Set to "true" to also call tools that may change something'
+    default: 'false'
+  format:
+    description: 'terminal, json, html, pdf or sarif'
+    default: 'sarif'
+  output:
+    description: 'Report file'
+    default: 'mcp-scan.sarif'
+
 runs:
-  using: 'docker'
-  image: 'docker/Dockerfile'
+  using: 'composite'
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - shell: bash
+      run: pip install "$GITHUB_ACTION_PATH"
+    # Inputs go through the environment, so they cannot inject shell commands.
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        MCP_TOKEN: ${{ inputs.token }}
+        ACTIVE: ${{ inputs.active }}
+        FORMAT: ${{ inputs.format }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        args=(--target "$TARGET" --format "$FORMAT" --output "$OUTPUT")
+        if [ "$ACTIVE" = "true" ]; then args+=(--active); fi
+        mcp-scanner scan "${args[@]}"

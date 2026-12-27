@@ -13,11 +13,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import cm, mm
-from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT, TA_JUSTIFY
+from reportlab.lib.units import cm
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
-    PageBreak, KeepTogether, HRFlowable, ListFlowable, ListItem,
+    PageBreak, KeepTogether, HRFlowable,
 )
 
 from models import MCPServer, Vulnerability, Severity
@@ -522,9 +522,12 @@ class PDFReportGenerator:
 
         # ── Meta line ──
         meta_parts = [f"ID: <b>{v.id}</b>"]
-        if v.cwe_id:        meta_parts.append(f"CWE: {v.cwe_id}")
-        if v.cvss_score:    meta_parts.append(f"CVSS: {v.cvss_score}/10")
-        if v.affected_component: meta_parts.append(f"Component: {v.affected_component}")
+        if v.cwe_id:
+            meta_parts.append(f"CWE: {v.cwe_id}")
+        if v.cvss_score:
+            meta_parts.append(f"CVSS: {v.cvss_score}/10")
+        if v.affected_component:
+            meta_parts.append(f"Component: {v.affected_component}")
 
         elems = [
             hdr,
@@ -601,7 +604,7 @@ class PDFReportGenerator:
                 Paragraph(SEV_SLA[v.severity.value], self.styles["TableCellMuted"]),
             ])
 
-        widths = [0.65*cm, 2.8*cm, CONTENT_W - 10.85*cm, 2.5*cm, 3.0*cm]
+        widths = [1.1*cm, 3.7*cm, CONTENT_W - 10.3*cm, 2.5*cm, 3.0*cm]
         t = Table(rows, colWidths=widths, repeatRows=1)
         ts = [
             ("BACKGROUND",    (0, 0), (-1, 0),  C["ink"]),

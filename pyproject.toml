@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-scanner"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Security auditing tool for Model Context Protocol (MCP) servers"
 readme = "README.md"
 license = { text = "MIT" }
@@ -16,24 +16,54 @@ classifiers = [
     "Intended Audience :: Information Technology",
     "Topic :: Security",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "aiohttp>=3.9",
+    "click>=8.1",
+    "fastapi>=0.111",
+    "pydantic>=2.5",
+    "reportlab>=4.0",
+    "rich>=13.7",
+    "uvicorn>=0.29",
 ]
 
-# The CLI entry point.  After `pip install mcp-scanner` the command
-# `mcp-scanner` invokes src/main.py:main() directly.
-# package-dir maps "" (root namespace) → src/, so the module is just "main".
+[project.optional-dependencies]
+dev = [
+    "mcp>=2.0",            # the official SDK, for the servers the tests scan
+    "pytest>=8.2",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=4.1",
+    "ruff>=0.6",
+    "trustme>=1.0",       # throwaway TLS certificates
+]
+
 [project.scripts]
-mcp-scanner = "main:main"
+mcp-scanner = "mcp_scanner.main:main"
 
+# src/ is installed as the package "mcp_scanner", so that generic names such as
+# "utils" and "models" do not end up at the top level of site-packages.
 [tool.setuptools]
-package-dir = {"" = "src"}
+package-dir = { "mcp_scanner" = "src" }
+packages = [
+    "mcp_scanner",
+    "mcp_scanner.checks",
+    "mcp_scanner.compliance",
+    "mcp_scanner.models",
+    "mcp_scanner.scanner",
+    "mcp_scanner.utils",
+    "mcp_scanner.web",
+]
 
-[tool.setuptools.packages.find]
-where = ["src"]
-
-# Bundle index.html into the wheel so `mcp-scanner serve` works
-# after `pip install` without needing the source tree present.
 [tool.setuptools.package-data]
-"web" = ["static/*.html"]
+"mcp_scanner.web" = ["static/*.html"]
+
+[tool.setuptools.dynamic]
+version = { attr = "mcp_scanner.utils.version.__version__" }
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+# Modules put src/ on sys.path before they import from it.
+ignore = ["E402"]

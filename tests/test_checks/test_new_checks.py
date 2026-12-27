@@ -10,7 +10,7 @@ All HTTP calls are mocked — tests are fast and need no running server.
 
 import json
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from src.models import MCPServer
 

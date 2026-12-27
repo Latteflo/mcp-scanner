@@ -9,8 +9,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from .vulnerability import Vulnerability, Severity
-from .server import MCPServer
 
 
 class ScanReport(BaseModel):

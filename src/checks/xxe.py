@@ -139,7 +139,7 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                         evidence=[
                             f"Vulnerable tool: {tool}",
                             f"Attack type: {label}",
-                            f"Confirmation: entity output found in response",
+                            "Confirmation: entity output found in response",
                         ],
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-611",

@@ -2,7 +2,6 @@
 Tests for PDF report generation
 """
 
-import pytest
 from pathlib import Path
 from src.models import MCPServer, Vulnerability, Severity
 from src.scanner.pdf_reporter import PDFReportGenerator

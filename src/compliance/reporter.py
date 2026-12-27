@@ -121,7 +121,6 @@ class ComplianceReportGenerator:
     ):
         """Print detailed framework analysis"""
         from rich.table import Table
-        from rich.panel import Panel
         from rich import box
         
         gap_analysis = self.mapper.get_framework_gap_analysis(vulnerabilities, framework)

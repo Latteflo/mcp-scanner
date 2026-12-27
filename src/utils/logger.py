@@ -4,7 +4,6 @@ Provides colored console output and file logging
 """
 
 import logging
-import sys
 from pathlib import Path
 from typing import Optional
 

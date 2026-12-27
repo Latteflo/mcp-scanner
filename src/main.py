@@ -435,7 +435,7 @@ def serve(host: str, port: int, no_browser: bool):
     app = create_app()
 
     url = f"http://{host}:{port}"
-    console.print(f"\n[bold cyan]MCP Security Scanner — Web Dashboard[/bold cyan]")
+    console.print("\n[bold cyan]MCP Security Scanner — Web Dashboard[/bold cyan]")
     console.print(f"[green]Listening on:[/green] {url}")
     console.print("[dim]Press Ctrl+C to stop[/dim]\n")
 

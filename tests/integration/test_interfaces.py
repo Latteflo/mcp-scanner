@@ -4,6 +4,7 @@ import json
 
 import aiohttp
 import pytest
+import trustme
 from click.testing import CliRunner
 
 from src.main import cli
@@ -63,6 +64,18 @@ def test_token_from_the_environment():
         result = run("scan", "-t", base + "/mcp", env={"MCP_TOKEN": "tok3n"})
     assert "Tools: 5" in result.output
     assert "tok3n" not in result.output
+
+
+def test_untrusted_certificate(tmp_path):
+    certificate, report = tmp_path / "cert.pem", tmp_path / "r.json"
+    trustme.CA().issue_cert("127.0.0.1").private_key_and_cert_chain_pem.write_to_path(certificate)
+    with running(servers.safe().streamable_http_app(), certificate) as base:
+        refused = run("scan", "-t", base + "/mcp")
+        run("scan", "-t", base + "/mcp", "--insecure", "-f", "json", "-o", report)
+    assert refused.exit_code == 3
+    assert "--insecure" in refused.output
+    tls = next(c for c in json.loads(report.read_text())["checks"] if c["check"] == "tls")
+    assert tls["findings"] == ["MCP-TLS-002"]
 
 
 # ── Baseline ──────────────────────────────────────────────────────────────────

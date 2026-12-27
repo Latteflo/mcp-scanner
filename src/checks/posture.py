@@ -161,7 +161,7 @@ async def check_configuration(server: MCPServer) -> List[Vulnerability]:
             ),
             evidence=[
                 f"Current port: {server.port}",
-                f"Default port detected"
+                "Default port detected"
             ],
             affected_component="Server Configuration"
         )
