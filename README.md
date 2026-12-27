@@ -11,41 +11,67 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 
 ---
 
+## Quick Start
+
+Needs Python 3.10 or newer. Install from GitHub; this project is not on PyPI.
+
+```bash
+pip install git+https://github.com/Latteflo/mcp-scanner.git@v0.6.0
+
+mcp-scanner scan --target http://localhost:3000/mcp                          # from the outside; calls no tools
+mcp-scanner scan --target http://localhost:3000/mcp --allow-tool search_docs # also tests inside this tool
+mcp-scanner serve                                                            # web dashboard
+```
+
+A scan calls **no tools** unless you allow it, because calling a tool can change or delete data. See [What a scan does to the server](#what-a-scan-does-to-the-server).
+
+### Docker
+From a clone of this repository:
+```bash
+make demo                                    # scan the bundled vulnerable server
+make scan TARGET=http://localhost:3000/mcp   # report goes to reports/
+make up                                      # dashboard on http://localhost:8080
+```
+
+---
+
 ## Features
 
 ### Security Checks
 
 27 checks. The severity shown is the usual one; what a scan finds can raise or lower it.
 
-| Check | Finding IDs | Severity |
-|-------|-------------|----------|
-| Missing authentication | MCP-AUTH-001 | CRITICAL |
-| Unencrypted transport | MCP-CRYPTO-001 | HIGH |
-| Sensitive tool exposure | MCP-AUTHZ-001 | CRITICAL |
-| Default port and version disclosure | MCP-CONFIG-001, MCP-INFO-001 | LOW |
-| Dangerous capability exposure | MCP-CAP-001 | HIGH |
-| Tool description poisoning | MCP-AI-001 | HIGH |
-| Over-permissive tool schema | MCP-AI-002 | MEDIUM |
-| Indirect prompt injection | MCP-AI-003 | HIGH |
-| TLS version and certificate | MCP-TLS-001, MCP-TLS-002 | HIGH |
-| CORS misconfiguration | MCP-CORS-001, MCP-CORS-002, MCP-CORS-003 | HIGH |
-| Missing security headers | MCP-HDR-001 | LOW |
-| Debug endpoint exposure | MCP-DEBUG-001 | MEDIUM |
-| Verbose error disclosure | MCP-ERR-001 | MEDIUM |
-| Protocol version not enforced | MCP-PROTO-001 | LOW |
-| JWT authentication bypass | MCP-JWT-001 | CRITICAL |
-| OAuth scope bypass | MCP-OAUTH-001 | HIGH |
-| SQL injection | MCP-INJ-001 | CRITICAL |
-| Command injection | MCP-INJ-003 | CRITICAL |
-| Path traversal in tools | MCP-INJ-005 | CRITICAL |
-| XML external entities | MCP-INJ-007 | CRITICAL |
-| Path traversal in resource URIs | MCP-RES-001 | CRITICAL |
-| Server-side request forgery | MCP-SSRF-001 | HIGH |
-| System prompt leakage | MCP-AI-004 | HIGH |
-| Confused deputy / tool chaining | MCP-AI-005 | HIGH |
-| Unbounded tool output | MCP-DOS-001 | MEDIUM |
-| No rate limiting | MCP-RATE-001, MCP-RATE-002 | HIGH |
-| ReDoS via schema regex | MCP-DOS-002 | HIGH |
+| Check | Finding IDs | Severity | Calls tools |
+|-------|-------------|----------|-------------|
+| Missing authentication | MCP-AUTH-001 | CRITICAL |  |
+| Unencrypted transport | MCP-CRYPTO-001 | HIGH |  |
+| Sensitive tool exposure | MCP-AUTHZ-001 | CRITICAL |  |
+| Default port and version disclosure | MCP-CONFIG-001, MCP-INFO-001 | LOW |  |
+| Dangerous capability exposure | MCP-CAP-001 | HIGH |  |
+| Tool description poisoning | MCP-AI-001 | HIGH |  |
+| Over-permissive tool schema | MCP-AI-002 | MEDIUM |  |
+| Indirect prompt injection | MCP-AI-003 | HIGH |  |
+| TLS version and certificate | MCP-TLS-001, MCP-TLS-002 | HIGH |  |
+| CORS misconfiguration | MCP-CORS-001, MCP-CORS-002, MCP-CORS-003 | HIGH |  |
+| Missing security headers | MCP-HDR-001 | LOW |  |
+| Debug endpoint exposure | MCP-DEBUG-001 | MEDIUM |  |
+| Verbose error disclosure | MCP-ERR-001 | MEDIUM |  |
+| Protocol version not enforced | MCP-PROTO-001 | LOW |  |
+| JWT authentication bypass | MCP-JWT-001 | CRITICAL |  |
+| OAuth scope bypass | MCP-OAUTH-001 | HIGH | partly |
+| SQL injection | MCP-INJ-001 | CRITICAL | yes |
+| Command injection | MCP-INJ-003 | CRITICAL | yes |
+| Path traversal in tools | MCP-INJ-005 | CRITICAL | yes |
+| XML external entities | MCP-INJ-007 | CRITICAL | yes |
+| Path traversal in resource URIs | MCP-RES-001 | CRITICAL |  |
+| Server-side request forgery | MCP-SSRF-001 | HIGH | yes |
+| System prompt leakage | MCP-AI-004 | HIGH | partly |
+| Confused deputy / tool chaining | MCP-AI-005 | HIGH | yes |
+| Unbounded tool output | MCP-DOS-001 | MEDIUM | yes |
+| No rate limiting | MCP-RATE-001, MCP-RATE-002 | HIGH |  |
+| ReDoS via schema regex | MCP-DOS-002 | HIGH | `--active` only |
+
+Checks that call tools run only for the tools you allow. "Partly" means that they also test something without calling a tool.
 
 ### Transport Support
 - Streamable HTTP, protocol versions 2026-07-28 (stateless) and 2025-11-25 and earlier (sessions)
@@ -54,6 +80,13 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 
 ### Honest results
 Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or permission to call tools needed, replies that were inconclusive, or requests that failed. A compliance control counts as passing only if its checks really ran.
+
+Tools that hide errors and output are tested too:
+- **SQL injection:** a quote makes the call fail, while plain text works
+- **Command injection:** an injected `sleep` makes the reply late (Unix shells)
+- **SSRF and XXE:** the request arrives at a listener on 127.0.0.1, if the server runs on the same machine and not in a container
+
+If that gives no clear answer, the check says "inconclusive" instead of "passed".
 
 A passed check means that these probes found nothing, not that the tool is proven safe. For example, a command that a tool puts in a queue and runs later is not noticed.
 
@@ -73,6 +106,8 @@ Every finding is automatically mapped to applicable controls across:
 - PCI DSS 4.0.1
 - SOC 2 Type II
 
+See [docs/COMPLIANCE.md](docs/COMPLIANCE.md) for how the mapping was made. It supports an audit, but does not replace one.
+
 ---
 
 ## Web Dashboard
@@ -86,7 +121,7 @@ mcp-scanner serve
 Opens `http://localhost:8080` automatically.
 
 **What you get:**
-- Enter a target URL, an optional bearer token and a compliance framework
+- Enter a target URL and, if you like, a bearer token, the tools to call and a compliance framework
 - Live progress of every check, including the ones that were skipped and why
 - Findings stream in real time — expand any finding for description, evidence, remediation, and compliance controls
 - **Results** — severity summary cards, donut chart, category bar chart, full findings list
@@ -100,24 +135,6 @@ mcp-scanner serve --no-browser  # headless / server use
 ```
 
 The dashboard answers only to `localhost`, IP addresses and the `--host` name, so that other websites cannot use it through your browser. Behind a proxy, add its name with `--allow-host scanner.example`. It has no login, so do not expose it to others.
-
----
-
-## Installation
-
-The scanner is not on PyPI yet, so install it from this repository. Python 3.10 or newer.
-
-```bash
-pip install git+https://github.com/Latteflo/mcp-scanner.git
-mcp-scanner scan --target http://localhost:3000/mcp
-```
-
-### Docker
-```bash
-make demo                                    # scan the bundled vulnerable server
-make scan TARGET=http://localhost:3000/mcp   # report goes to reports/
-make up                                      # dashboard on http://localhost:8080
-```
 
 ---
 
@@ -230,7 +247,7 @@ The repo ships an intentionally vulnerable MCP server that triggers every check 
 > **Warning:** This server contains real vulnerabilities by design. Run it only in an isolated environment — never expose it to the internet.
 
 ### Start the test server
-It listens on localhost only and needs `aiohttp`, which the scanner installs.
+From a clone of this repository. It listens on localhost only and needs `aiohttp`, which the scanner installs.
 ```bash
 # Default port 3000 (also triggers MCP-CONFIG-001)
 python examples/vulnerable_server_http.py
@@ -254,6 +271,8 @@ mcp-scanner scan --target http://localhost:3000 --active
 # │ INFO     │     1 │
 # └──────────┴───────┘
 ```
+
+Restart the test server before you scan it again: the ReDoS probe can leave it frozen.
 
 ### What the test server covers
 
