@@ -27,6 +27,11 @@ dependencies = [
     "uvicorn>=0.29",
 ]
 
+[project.urls]
+Source = "https://github.com/Latteflo/mcp-scanner"
+Changelog = "https://github.com/Latteflo/mcp-scanner/blob/main/docs/CHANGELOG.md"
+Issues = "https://github.com/Latteflo/mcp-scanner/issues"
+
 [project.optional-dependencies]
 dev = [
     "mcp>=2.0",            # the official SDK, for the servers the tests scan
