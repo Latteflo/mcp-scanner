@@ -86,6 +86,17 @@ def parse_reply(text: str) -> dict:
     return reply if isinstance(reply, dict) else {}
 
 
+def call_failed(status: int, text: str) -> bool:
+    """Whether a reply to tools/call says that the call failed."""
+    reply = parse_reply(text)
+    result = reply.get("result")
+    return (
+        status >= 400
+        or "error" in reply
+        or (isinstance(result, dict) and bool(result.get("isError")))
+    )
+
+
 def public_url(url: str) -> str:
     """The part of a URL that is safe to show: no credentials, query or fragment."""
     scheme, separator, rest = url.partition("://")

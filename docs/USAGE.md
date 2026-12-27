@@ -86,7 +86,7 @@ The line below the message says why. Common cases:
 
 ### Many checks are skipped
 - "needs --allow-tool or --active": the check has to call tools. Name the ones that are safe to call with `--allow-tool`, or use `--active` on a test instance
-- "inconclusive": the tool was called, but its replies neither show a flaw nor rule one out, for example because the server hides its errors. Test it by hand
+- "inconclusive": the tool was called, but its replies neither show a flaw nor rule one out, for example because the tool answers only "done". Test it by hand. For SSRF and XXE, scanning the server on your own machine, outside a container, can give a clear answer
 - a login is needed: pass `--token` or set `MCP_TOKEN`
 
 ### "Permission denied"

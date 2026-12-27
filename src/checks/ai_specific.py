@@ -118,7 +118,7 @@ _INDIRECT_INJECTION_URL_PARAMS = {
 _RETURNS_NO_CONTENT = {"write", "create", "delete", "remove", "move", "rename", "list"}
 # These can just as well be a file or a name, so something else has to mention the web.
 _AMBIGUOUS_URL_PARAMS = {"source", "remote", "feed", "link", "endpoint"}
-_MENTIONS_WEB = re.compile(r"\b(urls?|uris?|https?|web|website|webpage|rss)\b", re.IGNORECASE)
+MENTIONS_WEB = re.compile(r"\b(urls?|uris?|https?|web|website|webpage|rss)\b", re.IGNORECASE)
 _INDIRECT_INJECTION_FILE_PARAMS = {
     "path", "file", "filepath", "filename", "file_path", "document",
 }
@@ -418,7 +418,7 @@ def _takes_url(server: MCPServer, tool: str, param: str, definition: object) -> 
         details.get("description", ""),
         details.get("format", ""),
     )
-    return any(_MENTIONS_WEB.search(str(hint)) for hint in hints)
+    return any(MENTIONS_WEB.search(str(hint)) for hint in hints)
 
 
 def _extract_snippet(text: str, pattern: str, context: int = 60) -> str:

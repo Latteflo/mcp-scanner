@@ -3,7 +3,7 @@
 [![Tests](https://github.com/Latteflo/mcp-scanner/workflows/Tests/badge.svg)](https://github.com/Latteflo/mcp-scanner/actions)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-0.5.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
 
 Security auditing tool for [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) servers. Detects authentication gaps, injection risks, AI-specific attack vectors (tool poisoning, indirect prompt injection), and maps findings to compliance frameworks.
 
@@ -54,6 +54,8 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 
 ### Honest results
 Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or permission to call tools needed, replies that were inconclusive, or requests that failed. A compliance control counts as passing only if its checks really ran.
+
+A passed check means that these probes found nothing, not that the tool is proven safe. For example, a command that a tool puts in a queue and runs later is not noticed.
 
 ### Report Formats
 - Terminal (default)
@@ -174,6 +176,8 @@ Checks for flaws inside tools, such as injection, have to call them. You decide 
 - `--allow-tool NAME` calls only the tools you name. They receive attack strings, so name tools that only read.
 - `--active` calls every tool, which can send messages, write files or delete data. Use it only on a test instance.
 
+Injected commands only calculate a number or `sleep` for three seconds. For servers on your own machine, the scanner also opens a listener on 127.0.0.1 during the scan, to notice tools that fetch an address without showing it.
+
 The scanner does not guess from names or from the server's own "read-only" labels: a name can mislead, and the labels come from the server being tested.
 
 ### Baseline / diff mode
@@ -243,8 +247,8 @@ mcp-scanner scan --target http://localhost:3000 --active
 # ┌──────────┬───────┐
 # │ Severity │ Count │
 # ├──────────┼───────┤
-# │ CRITICAL │     8 │
-# │ HIGH     │    11 │
+# │ CRITICAL │     9 │
+# │ HIGH     │    10 │
 # │ MEDIUM   │     4 │
 # │ LOW      │     3 │
 # │ INFO     │     1 │

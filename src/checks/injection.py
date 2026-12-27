@@ -5,6 +5,7 @@ Tests for SQL injection, command injection, and path traversal
 
 import re
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -13,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
 from utils import looks_mutating, looks_reading, mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
-from utils.probe import record_withheld, skip
-from utils.transport import parse_reply
+from utils.probe import judge_tools, record_withheld
+from utils.transport import call_failed
 
 logger = get_logger("injection")
 
@@ -53,12 +54,7 @@ async def _ask(server: MCPServer, tool: str, value: str) -> Tuple[bool, str]:
         "id": 1,
     }
     status, text, _ = await mcp_post(server, request, timeout=5.0)
-    reply = parse_reply(text)
-    result = reply.get("result")
-    failed = (
-        status >= 400 or "error" in reply or (isinstance(result, dict) and bool(result.get("isError")))
-    )
-    return failed, strip_echo(text, value)
+    return call_failed(status, text), strip_echo(text, value)
 
 
 def _sql_finding(server: MCPServer, tool: str, payload: str, shown: bool) -> Vulnerability:
@@ -138,127 +134,136 @@ async def check_sql_injection(server: MCPServer) -> List[Vulnerability]:
     A name with "sql" or "query" is never enough: a tool that uses parameterised
     queries is safe.
     """
-    found: List[Vulnerability] = []
-    unclear: List[str] = []
-    for tool in server.tools:
-        if not any(word in tool.lower() for word in _SQL_TOOL_WORDS):
-            continue
-        if tool_arguments(server, tool, _HARMLESS, ()) is None:
-            continue
+    tools = [
+        tool for tool in server.tools
+        if any(word in tool.lower() for word in _SQL_TOOL_WORDS)
+        and tool_arguments(server, tool, _HARMLESS, ()) is not None
+    ]
+
+    async def probe(tool: str) -> Tuple[Optional[Vulnerability], str]:
         try:
-            vuln, doubt = await _probe_sql(server, tool)
+            return await _probe_sql(server, tool)
         except Exception as e:  # recorded by mcp_post
             logger.debug(f"Error testing {tool}: {e}")
+            return None, ""
+
+    return await judge_tools(tools, probe)
+
+
+# More specific than "run", which also matches "run_safe_query".
+_COMMAND_TOOL_WORDS = ("exec", "command", "shell", "system")
+
+# Each payload asks the shell for a product. The product itself is not in the
+# payload, so it can only come back if a shell really evaluated it.
+_COMMAND_PAYLOADS = (
+    "test; echo $((7919*7907))",
+    "test && echo $((7919*7907))",
+    "$(echo $((7919*7907)))",
+    "'; echo $((7919*7907)); '",
+)
+# The product, or the output of id(1).
+_EXECUTED = re.compile(rf"{7919 * 7907}|\b[ug]id=\d+")
+
+# For tools that hide the output: a command that runs makes the reply late.
+_SLEEP_S = 3
+_SLEEP_PAYLOADS = ("test; sleep {}", "test && sleep {}", "$(sleep {})", "'; sleep {}; '")
+
+
+def _command_finding(server: MCPServer, tool: str, payload: str, proof: str) -> Vulnerability:
+    return Vulnerability.create(
+        id="MCP-INJ-003",
+        title="Command Injection Vulnerability Detected",
+        description=(
+            f"The MCP server at {server.url} is vulnerable to command injection "
+            f"in the tool '{tool}'. Injected shell commands were executed, "
+            "allowing arbitrary system command execution."
+        ),
+        severity=Severity.CRITICAL,
+        category="Injection",
+        remediation=(
+            "Fix command injection vulnerabilities:\n"
+            "- Never pass user input directly to system commands\n"
+            "- Use allowlists for permitted commands\n"
+            "- Escape shell metacharacters if shell execution is required\n"
+            "- Use language-specific APIs instead of shell commands\n"
+            "- Implement strict input validation\n"
+            "- Run with minimal privileges"
+        ),
+        evidence=[f"Vulnerable tool: {tool}", f"Test payload: {payload}", proof],
+        affected_component=f"Tool: {tool}",
+        cwe_id="CWE-78",
+        cvss_score=9.8,
+    )
+
+
+async def _probe_command(server: MCPServer, tool: str) -> Tuple[Optional[Vulnerability], str]:
+    """Returns a finding, or else why there is no verdict ("" when the tool held)."""
+
+    async def run(command: str) -> Optional[Tuple[bool, str, float]]:
+        """(failed, reply, seconds), or None if there was no answer (recorded by mcp_post)."""
+        request = {
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {
+                "name": tool,
+                "arguments": tool_arguments(server, tool, command, ("command", "cmd", "input")),
+            },
+            "id": 1,
+        }
+        started = time.monotonic()
+        try:
+            status, text, _ = await mcp_post(server, request, timeout=_SLEEP_S + 7.0)
+        except Exception as e:
+            logger.debug(f"Error testing {tool}: {e}")
+            return None
+        return call_failed(status, text), text, time.monotonic() - started
+
+    for payload in _COMMAND_PAYLOADS:
+        reply = await run(payload)
+        if reply and _EXECUTED.search(reply[1]):
+            return _command_finding(
+                server, tool, payload, "Command execution output detected in response"), ""
+
+    normal = await run("test")
+    if normal is None:
+        return None, ""
+    if normal[2] > _SLEEP_S / 2:
+        return None, "answers too slowly to notice a delay"
+
+    late = _SLEEP_S * 0.8
+    unsteady = False
+    for template in _SLEEP_PAYLOADS:
+        payload = template.format(_SLEEP_S)
+        reply = await run(payload)
+        if reply is None or reply[2] < late:
             continue
-        if vuln:
-            found.append(vuln)
-        elif doubt:
-            unclear.append(f"{tool} {doubt}")
-    if unclear:
-        skip("inconclusive: " + "; ".join(unclear), incomplete=True)
-    return found
+        # Slow by chance? Then it will not follow the number we send.
+        quick, again = await run(template.format(0)), await run(payload)
+        if quick and again and quick[2] < _SLEEP_S / 2 and again[2] >= late:
+            return _command_finding(
+                server, tool, payload,
+                f"The reply took {again[2]:.1f}s, and {quick[2]:.1f}s with 'sleep 0'"), ""
+        unsteady = True
+
+    if normal[0]:
+        return None, "fails even with plain text"
+    return None, "has reply times that vary too much" if unsteady else ""
 
 
 async def check_command_injection(server: MCPServer) -> List[Vulnerability]:
     """
-    Check for command injection vulnerabilities in MCP tools.
+    Check for command injection in tools whose names suggest running commands.
 
-    Strategy: send shell metacharacter payloads to tools that suggest command
-    execution, then look for system-level output (uid=, /bin/, etc.) in the
-    response that would only appear if the injected command actually ran.
-
-    We do NOT flag tools merely because their name contains "run" or "exec".
-    A tool named "run_workflow" may be perfectly safe; we need evidence of
-    actual execution to report a vulnerability.
+    Looks for the output of an injected command and, for tools that hide it, for
+    the delay of an injected ``sleep``. A name like "run_workflow" is never enough:
+    we need evidence that a command ran.
     """
-    if not server.tools:
-        return []
-
-    # Each payload asks the shell for a product. The product itself is not in the
-    # payload, so it can only come back if a shell really evaluated it.
-    cmd_payloads = [
-        "test; echo $((7919*7907))",
-        "test && echo $((7919*7907))",
-        "$(echo $((7919*7907)))",
-        "'; echo $((7919*7907)); '",
-    ]
-
-    # More specific than before: "run" alone matched too broadly
-    # (e.g. "run_safe_query"). We require more explicit execution-related names.
-    cmd_tool_keywords = ["exec", "execute", "command", "shell", "system"]
-
-    cmd_tools = [
+    tools = [
         tool for tool in server.tools
-        if any(kw in tool.lower() for kw in cmd_tool_keywords)
+        if any(word in tool.lower() for word in _COMMAND_TOOL_WORDS)
+        and tool_arguments(server, tool, "", ()) is not None
     ]
-
-    if not cmd_tools:
-        return []
-
-    # The product, or the output of id(1).
-    executed = re.compile(rf"{7919 * 7907}|\b[ug]id=\d+")
-
-    found: List[Vulnerability] = []
-    for tool in cmd_tools:
-        for payload in cmd_payloads:
-            arguments = tool_arguments(
-                server, tool, payload, ("command", "cmd", "input")
-            )
-            if arguments is None:
-                break
-            try:
-                request_data = {
-                    "jsonrpc": "2.0",
-                    "method": "tools/call",
-                    "params": {
-                        "name": tool,
-                        "arguments": arguments,
-                    },
-                    "id": 1,
-                }
-
-                status, text, _ = await mcp_post(server, request_data, timeout=5.0)
-
-                # Only flag on confirmed execution evidence.
-                if executed.search(text):
-                    found.append(Vulnerability.create(
-                        id="MCP-INJ-003",
-                        title="Command Injection Vulnerability Detected",
-                        description=(
-                            f"The MCP server at {server.url} is vulnerable to command injection "
-                            f"in the tool '{tool}'. Injected shell commands were executed and "
-                            "their output returned, allowing arbitrary system command execution."
-                        ),
-                        severity=Severity.CRITICAL,
-                        category="Injection",
-                        remediation=(
-                            "Fix command injection vulnerabilities:\n"
-                            "- Never pass user input directly to system commands\n"
-                            "- Use allowlists for permitted commands\n"
-                            "- Escape shell metacharacters if shell execution is required\n"
-                            "- Use language-specific APIs instead of shell commands\n"
-                            "- Implement strict input validation\n"
-                            "- Run with minimal privileges"
-                        ),
-                        evidence=[
-                            f"Vulnerable tool: {tool}",
-                            f"Test payload: {payload}",
-                            "Command execution output detected in response",
-                        ],
-                        affected_component=f"Tool: {tool}",
-                        cwe_id="CWE-78",
-                        cvss_score=9.8,
-                    ))
-                    break
-
-            except (ConnectionError, TimeoutError) as e:
-                logger.debug(f"Connection error testing {tool}: {e}")
-                continue
-            except Exception as e:
-                logger.debug(f"Unexpected error testing {tool}: {e}")
-                continue
-
-    return found
+    return await judge_tools(tools, lambda tool: _probe_command(server, tool))
 
 
 async def check_path_traversal(server: MCPServer) -> List[Vulnerability]:
