@@ -20,6 +20,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Installed as the package `mcp_scanner`; dependencies are declared and unused ones are gone
 
 ### Fixed
+- The LICENSE file was GPLv2 although the project is MIT licensed
 - Text from a scanned server could run scripts in the dashboard and HTML reports
 - Web pages that are not MCP servers were reported as vulnerable ones
 - Findings based only on a server repeating the scanner's own input
