@@ -1,0 +1,56 @@
+name: Release
+
+# Publishing a GitHub release uploads the package to PyPI. There is no password or
+# token: PyPI trusts this workflow (https://docs.pypi.org/trusted-publishers/).
+on:
+  release:
+    types: [published]
+  # Builds and checks the package without uploading it.
+  pull_request:
+    branches: [ main ]
+    paths: [ pyproject.toml, README.md, src/utils/version.py, .github/workflows/release.yml ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - run: pip install build twine
+    - run: python -m build
+    - run: twine check --strict dist/*
+    - name: The installed package runs
+      run: |
+        python -m venv /tmp/clean
+        /tmp/clean/bin/pip install dist/*.whl
+        cd /tmp && /tmp/clean/bin/mcp-scanner checks
+    - name: The release tag matches the version
+      if: github.event_name == 'release'
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: test "mcp-scanner, version ${TAG#v}" = "$(/tmp/clean/bin/mcp-scanner --version)"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dist
+        path: dist/
+
+  publish:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mcp-scanner
+    permissions:
+      id-token: write  # proves to PyPI that this workflow is the publisher
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: dist
+        path: dist/
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

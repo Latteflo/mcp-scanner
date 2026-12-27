@@ -101,7 +101,7 @@ mcp-scanner serve --no-browser  # headless / server use
 
 ## Installation
 
-The scanner is not on PyPI yet, so install it from this repository. Python 3.10 or newer.
+Needs Python 3.10 or newer.
 
 ```bash
 pip install git+https://github.com/Latteflo/mcp-scanner.git
@@ -200,7 +200,7 @@ mcp-scanner checks
 Skipped checks do not change the exit code; the output lists them.
 
 ### Your own checks
-See [`plugins/example_headers_check.py`](plugins/example_headers_check.py), then run with `--plugin-dir plugins`.
+See [`plugins/example_headers_check.py`](https://github.com/Latteflo/mcp-scanner/blob/main/plugins/example_headers_check.py), then run with `--plugin-dir plugins`.
 
 ---
 
@@ -319,4 +319,4 @@ For authorized security testing only. Always obtain permission before scanning s
 
 ---
 
-[Issues](https://github.com/Latteflo/mcp-scanner/issues) · [Changelog](docs/CHANGELOG.md) · [License: MIT](LICENSE)
+[Issues](https://github.com/Latteflo/mcp-scanner/issues) · [Changelog](https://github.com/Latteflo/mcp-scanner/blob/main/docs/CHANGELOG.md) · [License: MIT](https://github.com/Latteflo/mcp-scanner/blob/main/LICENSE)

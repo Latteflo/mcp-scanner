@@ -86,6 +86,13 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 - `refactor:` - Code refactoring
 - `chore:` - Maintenance
 
+## Releasing
+
+1. Set the version in `src/utils/version.py` and describe it in `docs/CHANGELOG.md`
+2. Publish a GitHub release with the tag `v<version>`; `release.yml` then uploads it to PyPI
+
+A version can only be uploaded once.
+
 ## Questions?
 
 Open an issue or reach out to the maintainers!
