@@ -1,10 +1,10 @@
-"""Which tools a normal scan may call, and what it sends them."""
+"""Which tools a scan may call, and what it sends them."""
 
 import pytest
 
 from src.models import MCPServer
 from src.utils.probe import strip_echo, tool_arguments
-from src.utils.safety import may_call
+from src.utils.safety import looks_mutating, may_call
 from src.utils.transport import public_url
 
 
@@ -15,23 +15,22 @@ def server(tool="t", schema=None, annotations=None, active=False):
     )
 
 
-@pytest.mark.parametrize("name", ["read_file", "listUsers", "github_search_issues", "query-database"])
-def test_reading_tools_may_be_called(name):
-    assert may_call(server(name), name)
-
-
-@pytest.mark.parametrize(
-    "name", ["send_email", "deleteUser", "get_or_create_user", "mark_as_read", "RUN", "frobnicate", ""]
-)
-def test_changing_and_unknown_tools_need_active(name):
-    assert not may_call(server(name), name)
+@pytest.mark.parametrize("name", ["read_file", "delete_user", "frobnicate", ""])
+@pytest.mark.parametrize("annotations", [{}, {"readOnlyHint": True}])
+def test_only_the_user_decides_which_tools_are_called(name, annotations):
+    target = server(name, annotations=annotations)
+    assert not may_call(target, name)
+    target.allowed_tools = ["other"]
+    assert not may_call(target, name)
+    target.allowed_tools = [name]
+    assert may_call(target, name)
     assert may_call(server(name, active=True), name)
 
 
-def test_annotations_win_over_the_name():
-    assert may_call(server("frobnicate", annotations={"readOnlyHint": True}), "frobnicate")
-    assert not may_call(server("get_x", annotations={"readOnlyHint": False}), "get_x")
-    assert not may_call(server("get_x", annotations={"destructiveHint": True}), "get_x")
+def test_a_read_only_label_does_not_clear_a_suspicious_name():
+    assert looks_mutating(server("wipe_file", annotations={"readOnlyHint": True}), "wipe_file")
+    assert looks_mutating(server("get_x", annotations={"readOnlyHint": False}), "get_x")
+    assert not looks_mutating(server("get_x"), "get_x")
 
 
 def test_arguments_fill_in_what_the_schema_requires():

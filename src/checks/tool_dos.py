@@ -50,6 +50,7 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
         return None
 
     findings: list[str] = []
+    affected: list[str] = []
     worst_size = 0
 
     # Check tool count
@@ -58,6 +59,7 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
             f"{len(server.tools)} tools exposed — excessive tool schemas can flood the "
             "LLM context window"
         )
+        affected.append("number of tools")
 
     # Probe each tool with empty arguments
     for tool in server.tools:
@@ -77,6 +79,7 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
             if size >= _LARGE_RESPONSE_BYTES:
                 kb = size // 1024
                 findings.append(f"Tool '{tool}' returned {kb} KB in a single call")
+                affected.append(tool)
 
         except (ConnectionError, TimeoutError) as e:
             logger.debug(f"Error probing tool {tool}: {e}")
@@ -115,6 +118,7 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
         ),
         evidence=[f"Server: {server.url}"] + findings,
         affected_component="Tool Responses",
+        affected=affected,
         cwe_id="CWE-400",
         cvss_score=7.5 if severity == Severity.HIGH else 5.3,
     )

@@ -12,8 +12,8 @@ from . import servers
 from .servers import running
 
 
-async def scan(url, token=None, active=False):
-    server = await MCPDiscovery(token=token, active=active).probe_server(url)
+async def scan(url, token=None, active=False, allow_tools=()):
+    server = await MCPDiscovery(token=token, active=active, allow_tools=allow_tools).probe_server(url)
     assert server is not None
     analyzer = SecurityAnalyzer()
     await analyzer.scan(server)
@@ -49,14 +49,14 @@ async def test_finds_real_flaws(app, path):
     assert not [r.key for r in results.values() if r.status == "error"]
 
 
-async def test_changing_tools_are_left_alone_by_default():
+async def test_only_named_tools_are_called():
     with running(servers.vulnerable().streamable_http_app()) as base:
-        results = await scan(base + "/mcp")
+        results = await scan(base + "/mcp", allow_tools=["read_file"])
     assert servers.calls == []
     assert results["command-injection"].status == "skipped"
     assert "--active" in results["command-injection"].reason
     assert "execute_command" in results["command-injection"].reason
-    assert results["path-traversal"].status == "finding"  # read-only, so still tested
+    assert results["path-traversal"].status == "finding"  # named, so tested
 
 
 @GENERATIONS
@@ -113,7 +113,7 @@ async def test_server_that_stops_answering_does_not_pass():
 async def test_rate_limited_scan_does_not_pass():
     app = servers.with_rate_limit(servers.safe().streamable_http_app(), limit=10)
     with running(app) as base:
-        results = await scan(base + "/mcp")
+        results = await scan(base + "/mcp", active=True)
     assert results["path-traversal"].status == "error"
     assert "429" in results["path-traversal"].reason
     assert results["rate-limiting"].status == "passed"

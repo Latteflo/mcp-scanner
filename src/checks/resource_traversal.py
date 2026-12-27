@@ -99,16 +99,16 @@ def _has_system_content(text: str) -> bool:
 async def check_resource_traversal(server: MCPServer) -> Optional[Vulnerability]:
     """Check for path traversal vulnerabilities via MCP resource URIs."""
     hitting_uri: str | None = None
+    hits: list[str] = []
 
     # Test traversal variants of discovered resources
     for resource_uri in server.resources:
         for variant in _traversal_variants(resource_uri):
             body = await _read_resource(server, variant)
             if body and _has_system_content(body):
-                hitting_uri = variant
+                hitting_uri = hitting_uri or variant
+                hits.append(resource_uri)
                 break
-        if hitting_uri:
-            break
 
     # Test standalone payloads regardless of discovered resources
     if not hitting_uri:
@@ -116,6 +116,7 @@ async def check_resource_traversal(server: MCPServer) -> Optional[Vulnerability]
             body = await _read_resource(server, uri)
             if body and _has_system_content(body):
                 hitting_uri = uri
+                hits.append("any URI")
                 break
 
     if not hitting_uri:
@@ -146,6 +147,7 @@ async def check_resource_traversal(server: MCPServer) -> Optional[Vulnerability]
             "System file content detected in resources/read response",
         ],
         affected_component="resources/read",
+        affected=hits,
         cwe_id="CWE-22",
         cvss_score=9.1,
     )

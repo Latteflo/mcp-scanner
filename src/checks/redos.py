@@ -26,12 +26,12 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import List
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
 from utils import mcp_post, skip
-from utils.probe import required_arguments
+from utils.probe import record_failure, required_arguments, track_probes
 from utils.logger import get_logger
 
 logger = get_logger("redos")
@@ -129,10 +129,43 @@ async def _fastest_call(
     return fastest
 
 
-async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
+def _finding(server: MCPServer, tool: str, param: str, label: str, delay: float) -> Vulnerability:
+    return Vulnerability.create(
+        id="MCP-DOS-002",
+        title=f"ReDoS Vulnerability in Tool Input Validation ({tool}.{param})",
+        description=(
+            f"The parameter '{param}' of tool '{tool}' on {server.url} uses a regex "
+            f"pattern with {label} that causes catastrophic backtracking. A crafted "
+            f"input produced a {delay:.1f}s server-side delay, confirming that an "
+            "attacker can hang the server with a single tool call."
+        ),
+        severity=Severity.HIGH,
+        category="Availability",
+        remediation=(
+            "Fix ReDoS vulnerabilities:\n"
+            "- Rewrite the regex to eliminate nested quantifiers and overlapping alternatives\n"
+            "- Use atomic groups or possessive quantifiers where the regex engine supports them\n"
+            "- Enforce a maximum input length before applying the regex\n"
+            "- Use a linear-time regex engine (e.g. Google RE2 / Python `re2` binding)\n"
+            "- Add a server-side timeout on all input validation operations"
+        ),
+        evidence=[
+            f"Vulnerable tool: {tool}",
+            f"Parameter: {param}",
+            f"Pattern type: {label}",
+            f"Response delay: {delay:.1f}s (threshold: {_DELAY_THRESHOLD_S}s)",
+        ],
+        affected_component=f"Tool: {tool}",
+        affected=[f"{tool}.{param}"],
+        cwe_id="CWE-1333",
+        cvss_score=7.5,
+    )
+
+
+async def check_redos(server: MCPServer) -> List[Vulnerability]:
     """Check for ReDoS vulnerabilities in tool input schema regex patterns."""
     if not server.tools:
-        return None
+        return []
 
     schemas = getattr(server, "tool_schemas", {}) or {}
     confirmed: list[tuple[str, str, str, float]] = []  # (tool, param, label, delay)
@@ -160,58 +193,32 @@ async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
 
             # A successful probe ties up the server, so never do this unasked.
             if not server.active_probing:
-                return skip(
+                skip(
                     f"'{tool}.{param}' uses a pattern that may be slow; confirming it "
                     "could block the server and needs --active",
                     incomplete=True,
                 )
+                continue
 
             baseline = await _fastest_call(server, tool, param, _BASELINE_INPUT, 3, _FAST_S)
             if baseline >= _DELAY_THRESHOLD_S:
-                return skip("the server answers too slowly to measure a delay", incomplete=True)
+                skip("the server answers too slowly to measure a delay", incomplete=True)
+                continue
 
             # Measure worst-case. Only a delay that repeats counts.
-            attack_time = await _fastest_call(
-                server, tool, param, _worst_case_input(pattern), 2, baseline + _DELAY_THRESHOLD_S
-            )
+            with track_probes() as attack:
+                attack_time = await _fastest_call(
+                    server, tool, param, _worst_case_input(pattern), 2, baseline + _DELAY_THRESHOLD_S
+                )
 
             delay = attack_time - baseline
             if delay >= _DELAY_THRESHOLD_S:
                 confirmed.append((tool, param, risk_label, delay))
                 logger.warning(f"ReDoS confirmed: {tool}.{param} — {delay:.1f}s delay")
-                break   # one confirmed finding per tool is enough
+            elif attack.failed:
+                # A timeout is the proof when there is a delay, and a failed test when not.
+                record_failure(attack.last_error)
 
-    if not confirmed:
-        return None
-
-    tool, param, label, delay = confirmed[0]
-
-    return Vulnerability.create(
-        id="MCP-DOS-002",
-        title=f"ReDoS Vulnerability in Tool Input Validation ({tool}.{param})",
-        description=(
-            f"The parameter '{param}' of tool '{tool}' on {server.url} uses a regex "
-            f"pattern with {label} that causes catastrophic backtracking. A crafted "
-            f"input produced a {delay:.1f}s server-side delay, confirming that an "
-            "attacker can hang the server with a single tool call."
-        ),
-        severity=Severity.HIGH,
-        category="Availability",
-        remediation=(
-            "Fix ReDoS vulnerabilities:\n"
-            "- Rewrite the regex to eliminate nested quantifiers and overlapping alternatives\n"
-            "- Use atomic groups or possessive quantifiers where the regex engine supports them\n"
-            "- Enforce a maximum input length before applying the regex\n"
-            "- Use a linear-time regex engine (e.g. Google RE2 / Python `re2` binding)\n"
-            "- Add a server-side timeout on all input validation operations"
-        ),
-        evidence=[
-            f"Vulnerable tool: {tool}",
-            f"Parameter: {param}",
-            f"Pattern type: {label}",
-            f"Response delay: {delay:.1f}s (threshold: {_DELAY_THRESHOLD_S}s)",
-        ] + [f"Additional: {t}.{p} ({lb})" for t, p, lb, _ in confirmed[1:3]],
-        affected_component=f"Tool: {tool}",
-        cwe_id="CWE-1333",
-        cvss_score=7.5,
-    )
+    return [
+        _finding(server, tool, param, label, delay) for tool, param, label, delay in confirmed
+    ]

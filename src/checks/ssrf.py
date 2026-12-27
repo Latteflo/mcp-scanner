@@ -21,7 +21,7 @@ Strategy:
 
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import List
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
@@ -75,11 +75,12 @@ def _url_params_for_tool(server: MCPServer, tool_name: str) -> list[str]:
     return [p for p in props if p.lower() in _URL_PARAM_NAMES]
 
 
-async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
+async def check_ssrf(server: MCPServer) -> List[Vulnerability]:
     """Check for SSRF vulnerabilities in MCP tool URL parameters."""
     if not server.tools:
-        return None
+        return []
 
+    found: List[Vulnerability] = []
     for tool in server.tools:
         url_params = _url_params_for_tool(server, tool)
 
@@ -107,7 +108,7 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
 
                 # Confirmed: server returned content from the internal target.
                 if any(ind in text_lower for ind in _SSRF_HIT_INDICATORS):
-                    return Vulnerability.create(
+                    found.append(Vulnerability.create(
                         id="MCP-SSRF-001",
                         title="Server-Side Request Forgery (SSRF) Confirmed",
                         description=(
@@ -134,11 +135,12 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-918",
                         cvss_score=9.3,
-                    )
+                    ))
+                    break
 
                 # Likely: error message reveals the server attempted the connection.
                 if any(ind in text_lower for ind in _SSRF_ATTEMPT_INDICATORS):
-                    return Vulnerability.create(
+                    found.append(Vulnerability.create(
                         id="MCP-SSRF-001",
                         title="Server-Side Request Forgery (SSRF) Risk Detected",
                         description=(
@@ -165,7 +167,8 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-918",
                         cvss_score=7.5,
-                    )
+                    ))
+                    break
 
             except (ConnectionError, TimeoutError) as e:
                 logger.debug(f"Connection error probing {tool} with {probe}: {e}")
@@ -174,4 +177,4 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
                 logger.debug(f"Unexpected error probing {tool}: {e}")
                 continue
 
-    return None
+    return found

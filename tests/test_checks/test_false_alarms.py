@@ -28,7 +28,7 @@ async def test_file_tool_that_names_a_normalised_url_is_no_ssrf():
         return 200, f"Access denied - path outside allowed directories: /app/{path}", {}
 
     with patch("src.checks.ssrf.mcp_post", new=AsyncMock(side_effect=post)):
-        assert await check_ssrf(make_server(["move_file"], ["source"])) is None
+        assert await check_ssrf(make_server(["move_file"], ["source"])) == []
 
 
 async def test_source_is_a_url_only_if_something_says_so():

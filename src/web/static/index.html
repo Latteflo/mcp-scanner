@@ -386,7 +386,7 @@
         <span class="nav-icon">◷</span> History
       </div>
     </nav>
-    <div class="sidebar-footer">v0.4.0</div>
+    <div class="sidebar-footer">v{{version}}</div>
   </aside>
 
   <!-- ── Main ── -->
@@ -432,10 +432,12 @@
             <div class="form-group" style="flex:2">
               <label for="auth-token">Bearer token (optional)</label>
               <input id="auth-token" type="password" autocomplete="off" placeholder="For servers that require a login">
+              <label for="allow-tools" class="mt-12">Tools to call (optional)</label>
+              <input id="allow-tools" type="text" autocomplete="off" placeholder="search_docs, get_status. No tool is called unless you name it">
             </div>
             <div class="form-group">
               <label>Options</label>
-              <label class="scan-option"><input type="checkbox" id="opt-active"> <span>Also call tools that may change or delete data (test instances only)</span></label>
+              <label class="scan-option"><input type="checkbox" id="opt-active"> <span>Call every tool, also those that change or delete data (test instances only)</span></label>
               <label class="scan-option"><input type="checkbox" id="opt-insecure"> <span>Accept untrusted TLS certificates</span></label>
             </div>
           </div>
@@ -676,6 +678,7 @@ async function startScan() {
   const token     = document.getElementById('auth-token').value || null;
   const active    = document.getElementById('opt-active').checked;
   const insecure  = document.getElementById('opt-insecure').checked;
+  const allow_tools = document.getElementById('allow-tools').value.split(',').map(t => t.trim()).filter(Boolean);
 
   resetProgress();
   showSectionDirect('progress');
@@ -686,7 +689,7 @@ async function startScan() {
     const res = await fetch('/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, framework, token, active, insecure }),
+      body: JSON.stringify({ target, framework, token, active, allow_tools, insecure }),
     });
     const data = await res.json();
     currentScanId = data.scan_id;
@@ -865,14 +868,15 @@ const SCLASS = { CRITICAL: 'sg-critical', HIGH: 'sg-high', MEDIUM: 'sg-medium', 
 
 function renderChecks(checks) {
   const el = document.getElementById('checks-list');
-  const open = checks.filter(c => c.status === 'skipped' || c.status === 'error');
+  const open = checks.filter(c => c.reason);
+  const judged = checks.filter(c => c.status === 'passed' || c.status === 'finding').length;
   if (open.length === 0) {
     el.innerHTML = `<p style="font-size:13px;color:#64748b;">All ${checks.length} checks ran.</p>`;
     return;
   }
   el.innerHTML = `
     <p style="font-size:13px;color:#64748b;margin-bottom:12px;">
-      ${checks.length - open.length} of ${checks.length} checks reached a verdict. These did not, so they say nothing about the server:
+      ${judged} of ${checks.length} checks reached a verdict. These left something untested:
     </p>` + open.map(c => `
     <div class="ctrl-row">
       <div class="ctrl-status" style="color:${c.status === 'error' ? '#be123c' : '#94a3b8'}">${c.status === 'error' ? '!' : '–'}</div>
@@ -959,11 +963,11 @@ function buildControlTags(v) {
 
 // Framework labels for display
 const FW_LABELS = {
-  ISO27001:    'ISO/IEC 27001:2013',
-  NIST_CSF:    'NIST Cybersecurity Framework',
+  ISO27001:    'ISO/IEC 27001:2022',
+  NIST_CSF:    'NIST Cybersecurity Framework 2.0',
   NIST_800_53: 'NIST SP 800-53 Rev. 5',
   MITRE_ATTCK: 'MITRE ATT\u0026CK',
-  PCI_DSS:     'PCI DSS 3.2.1',
+  PCI_DSS:     'PCI DSS 4.0.1',
   SOC2:        'SOC 2 Type II',
 };
 

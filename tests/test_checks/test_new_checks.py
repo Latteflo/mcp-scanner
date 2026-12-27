@@ -57,8 +57,7 @@ async def test_ssrf_confirmed_by_aws_metadata():
     )
     mock_response = (200, "ami-id\ninstance-id\nami-launch-index", {})
     with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_ssrf(server)
-    assert vuln is not None
+        [vuln] = await check_ssrf(server)
     assert vuln.id == "MCP-SSRF-001"
     assert vuln.severity.value == "CRITICAL"
 
@@ -69,8 +68,7 @@ async def test_ssrf_likely_by_connection_refused_message():
     server = make_server(tools=["fetch_url"])
     mock_response = (500, "connection refused to 169.254.169.254 timed out", {})
     with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_ssrf(server)
-    assert vuln is not None
+        [vuln] = await check_ssrf(server)
     assert vuln.id == "MCP-SSRF-001"
     assert vuln.severity.value == "HIGH"
 
@@ -82,7 +80,7 @@ async def test_ssrf_clean_response_returns_none():
     mock_response = (200, '{"status": "ok", "data": "hello world"}', {})
     with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_ssrf(server)
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -91,7 +89,7 @@ async def test_ssrf_no_url_tools_skips():
     server = make_server(tools=["list_users", "get_status"])
     with patch("src.checks.ssrf.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_ssrf(server)
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 
@@ -611,8 +609,7 @@ async def test_xxe_internal_entity_confirmed():
     )
     mock_response = (200, "XXE_SCANNER_MARKER_7f3a9c", {})
     with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_xxe(server)
-    assert vuln is not None
+        [vuln] = await check_xxe(server)
     assert vuln.id == "MCP-INJ-007"
     assert vuln.severity.value == "CRITICAL"
 
@@ -623,8 +620,7 @@ async def test_xxe_file_entity_returns_passwd():
     server = make_server(tools=["transform_xml"])
     mock_response = (200, "root:x:0:0:root:/root:/bin/bash", {})
     with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_xxe(server)
-    assert vuln is not None
+        [vuln] = await check_xxe(server)
     assert vuln.id == "MCP-INJ-007"
 
 
@@ -638,7 +634,7 @@ async def test_xxe_entity_not_expanded_returns_none():
     mock_response = (200, "<test>&xxe;</test>", {})
     with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_xxe(server)
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -647,7 +643,7 @@ async def test_xxe_no_xml_tools_skips():
     server = make_server(tools=["get_weather", "list_users"])
     with patch("src.checks.xxe.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_xxe(server)
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 
@@ -684,8 +680,7 @@ async def test_redos_nested_quantifier_with_delay():
         return (422, '{"error": "validation failed"}', {})
 
     with patch("src.checks.redos.mcp_post", new=AsyncMock(side_effect=slow_post)):
-        vuln = await check_redos(server)
-    assert vuln is not None
+        [vuln] = await check_redos(server)
     assert vuln.id == "MCP-DOS-002"
     assert vuln.severity.value == "HIGH"
 
@@ -707,7 +702,7 @@ async def test_redos_safe_pattern_returns_none():
     mock_response = (200, '{"valid": true}', {})
     with patch("src.checks.redos.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_redos(server)
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -719,7 +714,7 @@ async def test_redos_no_pattern_constraints_skips():
     )
     with patch("src.checks.redos.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_redos(server)
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 

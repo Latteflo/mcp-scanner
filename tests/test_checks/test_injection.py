@@ -41,9 +41,8 @@ async def test_sql_injection_confirmed_by_error_message():
     mock_response = (500, "you have an error in your sql syntax near '1'='1'", {})
 
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_sql_injection(server)
+        [vuln] = await check_sql_injection(server)
 
-    assert vuln is not None
     assert vuln.id == "MCP-INJ-001"
     assert vuln.severity.value == "CRITICAL"
     # Evidence should record the specific tool and payload that triggered it
@@ -65,7 +64,7 @@ async def test_sql_tool_with_clean_response_returns_none():
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_sql_injection(server)
 
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -81,7 +80,7 @@ async def test_sql_no_matching_tools_skips_http():
     with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_sql_injection(server)
 
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 
@@ -89,7 +88,7 @@ async def test_sql_no_matching_tools_skips_http():
 async def test_sql_no_tools_returns_none():
     """Server with no tools exposed → nothing to test, nothing to flag."""
     vuln = await check_sql_injection(make_server(tools=[]))
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -105,7 +104,7 @@ async def test_sql_connection_error_returns_none():
     with patch("src.checks.injection.mcp_post", side_effect=ConnectionError("refused")):
         vuln = await check_sql_injection(server)
 
-    assert vuln is None
+    assert vuln == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -120,9 +119,8 @@ async def test_command_injection_confirmed_by_uid_output():
     mock_response = (200, "uid=0(root) gid=0(root) groups=0(root)", {})
 
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_command_injection(server)
+        [vuln] = await check_command_injection(server)
 
-    assert vuln is not None
     assert vuln.id == "MCP-INJ-003"
     assert vuln.severity.value == "CRITICAL"
 
@@ -141,7 +139,7 @@ async def test_command_tool_with_clean_response_returns_none():
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_command_injection(server)
 
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -154,14 +152,14 @@ async def test_command_no_matching_tools_skips_http():
     with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_command_injection(server)
 
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_command_no_tools_returns_none():
     vuln = await check_command_injection(make_server(tools=[]))
-    assert vuln is None
+    assert vuln == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -180,9 +178,8 @@ async def test_path_traversal_confirmed_by_passwd_content():
     )
 
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
-        vuln = await check_path_traversal(server)
+        [vuln] = await check_path_traversal(server)
 
-    assert vuln is not None
     assert vuln.id == "MCP-INJ-005"
     assert vuln.severity.value == "CRITICAL"
 
@@ -202,7 +199,7 @@ async def test_file_tool_access_denied_returns_none():
     with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_path_traversal(server)
 
-    assert vuln is None
+    assert vuln == []
 
 
 @pytest.mark.asyncio
@@ -213,11 +210,11 @@ async def test_path_no_matching_tools_skips_http():
     with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_path_traversal(server)
 
-    assert vuln is None
+    assert vuln == []
     mock_post.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_path_no_tools_returns_none():
     vuln = await check_path_traversal(make_server(tools=[]))
-    assert vuln is None
+    assert vuln == []

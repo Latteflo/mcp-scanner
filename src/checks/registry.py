@@ -82,6 +82,8 @@ class CheckResult:
     findings: List[Vulnerability] = field(default_factory=list)
     #: It would apply here, but could not be carried out in full.
     incomplete: bool = False
+    #: Requests failed, whether or not others led to a finding.
+    failed: bool = False
 
     def to_dict(self) -> dict:
         return {

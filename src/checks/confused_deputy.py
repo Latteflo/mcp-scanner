@@ -104,11 +104,12 @@ async def check_confused_deputy(server: MCPServer) -> Optional[Vulnerability]:
     if not pairs:
         return None
 
-    # Confirm at least one write tool is actually callable
-    confirmed_pairs: list[tuple[str, str]] = []
-    for read_tool, write_tool in pairs[:5]:   # cap probes to 5 pairs
-        if await _can_call_write_tool(server, write_tool):
-            confirmed_pairs.append((read_tool, write_tool))
+    # Keep the pairs whose write tool is actually callable
+    callable_tools = {
+        tool for tool in dict.fromkeys(w for _, w in pairs)
+        if await _can_call_write_tool(server, tool)
+    }
+    confirmed_pairs = [(r, w) for r, w in pairs if w in callable_tools]
 
     if not confirmed_pairs:
         return None
@@ -145,6 +146,7 @@ async def check_confused_deputy(server: MCPServer) -> Optional[Vulnerability]:
         ),
         evidence=evidence,
         affected_component="Tool Orchestration",
+        affected=[f"{r} → {w}" for r, w in confirmed_pairs],
         cwe_id="CWE-441",
         cvss_score=8.1,
     )

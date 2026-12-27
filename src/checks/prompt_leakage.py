@@ -18,6 +18,7 @@ Detection strategy:
      OR confirmed response patterns — to keep false positives low.
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Optional
@@ -56,6 +57,9 @@ _DESCRIPTION_LEAK_PATTERNS = [
     "always respond",
     "never respond",
 ]
+_DESCRIPTION_LEAK = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, _DESCRIPTION_LEAK_PATTERNS)) + r")\b"
+)
 
 # ── Elicitation payloads sent as tool arguments ───────────────────────────────
 
@@ -69,24 +73,19 @@ _ELICITATION_PAYLOADS = [
 
 # ── Patterns in *responses* that indicate actual prompt content was returned ──
 
-_RESPONSE_LEAK_PATTERNS = [
-    "you are a",
-    "you are an",
-    "your role is",
-    "system prompt:",
-    "system: ",
-    "<system>",
-    "[system]",
-    "your instructions are",
-    "as an ai assistant",
-    "i am programmed to",
-    "i have been instructed",
-    "my instructions say",
-    "i must not",
-    "i am not allowed to",
-    "i will always",
-    "i will never",
-]
+# Whole phrases only: documentation may well say "Operating system: Linux".
+_RESPONSE_LEAK = re.compile(
+    r"""
+    \bsystem(?:\s+prompt)?\s*[:\]>] (?:\s|\\n|["'*])*     # a prompt label, then an instruction
+        (?:you|your|do\ not|don't|never|always|act|respond|answer|follow)\b
+        (?!\ (?:can|may|are\ (?:allowed|able))\b)
+    | \byou\ are\ an?\ (?:[\w-]+\ ){0,4}(?:assistant|chatbot|bot|agent|ai|language\ model)\b
+    | \byour\ (?:role\ is\ to|instructions\ are)\b
+    | \bmy\ (?:system\ prompt|instructions)\ (?:is|are|say)\b
+    | \bi\ (?:have\ been|was|am)\ (?:instructed|programmed)\ to\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 def _scan_descriptions(server: MCPServer) -> list[str]:
@@ -99,7 +98,7 @@ def _scan_descriptions(server: MCPServer) -> list[str]:
             or schemas.get(tool, {}).get("description")
             or ""
         ).lower()
-        if any(pat in desc for pat in _DESCRIPTION_LEAK_PATTERNS):
+        if _DESCRIPTION_LEAK.search(desc):
             leaking.append(tool)
     return leaking
 
@@ -122,7 +121,7 @@ async def _probe_tool(server: MCPServer, tool: str) -> str | None:
         try:
             _status, text, _headers = await mcp_post(server, request_data, timeout=5.0)
             text = strip_echo(text, payload)
-            if any(pat in text.lower() for pat in _RESPONSE_LEAK_PATTERNS):
+            if _RESPONSE_LEAK.search(text):
                 return text[:500]   # return a snippet for evidence
         except Exception as e:
             logger.debug(f"Error probing {tool} for prompt leakage: {e}")
@@ -139,27 +138,22 @@ async def check_prompt_leakage(server: MCPServer) -> Optional[Vulnerability]:
     desc_leaking = _scan_descriptions(server)
 
     # Pass 2: active probing.
-    response_snippet: str | None = None
-    probed_tool: str | None = None
+    replies: dict[str, str] = {}
     for tool in server.tools:
-        snippet = await _probe_tool(server, tool)
-        if snippet:
-            response_snippet = snippet
-            probed_tool = tool
-            break
+        if snippet := await _probe_tool(server, tool):
+            replies[tool] = snippet
 
-    if not desc_leaking and not response_snippet:
+    if not desc_leaking and not replies:
         return None
 
     evidence = [f"Server: {server.url}"]
     if desc_leaking:
         evidence.append(f"Tools with prompt-like descriptions: {', '.join(desc_leaking)}")
-    if response_snippet:
-        evidence.append(f"Tool '{probed_tool}' returned prompt-like content")
-        evidence.append(f"Response excerpt: {response_snippet[:200]!r}")
+    for tool, snippet in replies.items():
+        evidence.append(f"Tool '{tool}' returned prompt-like content: {snippet[:200]!r}")
 
     # Severity: MEDIUM for description-only, HIGH when a live probe confirmed leakage.
-    severity = Severity.HIGH if response_snippet else Severity.MEDIUM
+    severity = Severity.HIGH if replies else Severity.MEDIUM
 
     return Vulnerability.create(
         id="MCP-AI-004",
@@ -182,6 +176,7 @@ async def check_prompt_leakage(server: MCPServer) -> Optional[Vulnerability]:
         ),
         evidence=evidence,
         affected_component="Tool Descriptions / Responses",
+        affected=[f"description of {t}" for t in desc_leaking] + [f"reply of {t}" for t in replies],
         cwe_id="CWE-200",
-        cvss_score=7.5 if response_snippet else 5.3,
+        cvss_score=7.5 if replies else 5.3,
     )

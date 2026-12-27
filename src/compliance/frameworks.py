@@ -47,144 +47,151 @@ class FrameworkControl:
         }
 
 
-# ISO 27001:2013 Controls
+# ISO/IEC 27001:2022 Annex A. The descriptions are summaries, not the text of the standard.
 ISO27001_CONTROLS = {
-    "A.9.2.1": FrameworkControl(
-        id="A.9.2.1",
-        name="User Registration and De-registration",
-        description="A formal user registration and de-registration process shall be implemented to enable assignment of access rights",
+    "A.5.14": FrameworkControl(
+        id="A.5.14",
+        name="Information Transfer",
+        description="Rules, procedures or agreements protect information in transfer, inside the organization and with others",
         framework=ComplianceFramework.ISO27001,
-        category="Access Control"
+        category="Organizational Controls"
     ),
-    "A.9.4.2": FrameworkControl(
-        id="A.9.4.2",
-        name="Secure Log-on Procedures",
-        description="Where required by the access control policy, access to systems and applications shall be controlled by a secure log-on procedure",
+    "A.5.16": FrameworkControl(
+        id="A.5.16",
+        name="Identity Management",
+        description="The full life cycle of identities is managed",
         framework=ComplianceFramework.ISO27001,
-        category="Access Control"
+        category="Organizational Controls"
     ),
-    "A.9.4.1": FrameworkControl(
-        id="A.9.4.1",
+    "A.8.3": FrameworkControl(
+        id="A.8.3",
         name="Information Access Restriction",
-        description="Access to information and application system functions shall be restricted in accordance with the access control policy",
+        description="Access to information and other assets is restricted according to the access control policy",
         framework=ComplianceFramework.ISO27001,
-        category="Access Control"
+        category="Technological Controls"
     ),
-    "A.10.1.1": FrameworkControl(
-        id="A.10.1.1",
-        name="Policy on the Use of Cryptographic Controls",
-        description="A policy on the use of cryptographic controls for protection of information shall be developed and implemented",
+    "A.8.5": FrameworkControl(
+        id="A.8.5",
+        name="Secure Authentication",
+        description="Secure authentication technologies and procedures are used, based on access restrictions and policy",
         framework=ComplianceFramework.ISO27001,
-        category="Cryptography"
+        category="Technological Controls"
     ),
-    "A.10.1.2": FrameworkControl(
-        id="A.10.1.2",
-        name="Key Management",
-        description="A policy on the use, protection and lifetime of cryptographic keys shall be developed and implemented",
+    "A.8.6": FrameworkControl(
+        id="A.8.6",
+        name="Capacity Management",
+        description="The use of resources is monitored and adjusted to current and expected needs",
         framework=ComplianceFramework.ISO27001,
-        category="Cryptography"
+        category="Technological Controls"
     ),
-    "A.13.1.1": FrameworkControl(
-        id="A.13.1.1",
-        name="Network Controls",
-        description="Networks shall be managed and controlled to protect information in systems and applications",
-        framework=ComplianceFramework.ISO27001,
-        category="Communications Security"
-    ),
-    "A.13.2.1": FrameworkControl(
-        id="A.13.2.1",
-        name="Information Transfer Policies and Procedures",
-        description="Formal transfer policies, procedures and controls shall be in place to protect the transfer of information",
-        framework=ComplianceFramework.ISO27001,
-        category="Communications Security"
-    ),
-    "A.14.2.1": FrameworkControl(
-        id="A.14.2.1",
-        name="Secure Development Policy",
-        description="Rules for the development of software and systems shall be established and applied to developments within the organization",
-        framework=ComplianceFramework.ISO27001,
-        category="System Acquisition, Development and Maintenance"
-    ),
-    "A.14.2.5": FrameworkControl(
-        id="A.14.2.5",
-        name="Secure System Engineering Principles",
-        description="Principles for engineering secure systems shall be established, documented, maintained and applied",
-        framework=ComplianceFramework.ISO27001,
-        category="System Acquisition, Development and Maintenance"
-    ),
-    "A.12.2.1": FrameworkControl(
-        id="A.12.2.1",
-        name="Controls Against Malware",
-        description="Detection, prevention and recovery controls to protect against malware shall be implemented",
-        framework=ComplianceFramework.ISO27001,
-        category="Operations Security"
-    ),
-    "A.12.6.1": FrameworkControl(
-        id="A.12.6.1",
+    "A.8.8": FrameworkControl(
+        id="A.8.8",
         name="Management of Technical Vulnerabilities",
-        description="Information about technical vulnerabilities shall be obtained in a timely fashion",
+        description="Technical vulnerabilities of systems in use are identified, evaluated and dealt with",
         framework=ComplianceFramework.ISO27001,
-        category="Operations Security"
+        category="Technological Controls"
     ),
-    "A.17.2.1": FrameworkControl(
-        id="A.17.2.1",
-        name="Availability of Information Processing Facilities",
-        description="Information processing facilities shall be implemented with redundancy sufficient to meet availability requirements",
+    "A.8.9": FrameworkControl(
+        id="A.8.9",
+        name="Configuration Management",
+        description="Configurations, including security configurations, are established, documented, monitored and reviewed",
         framework=ComplianceFramework.ISO27001,
-        category="Information Security Aspects of Business Continuity Management"
+        category="Technological Controls"
+    ),
+    "A.8.14": FrameworkControl(
+        id="A.8.14",
+        name="Redundancy of Information Processing Facilities",
+        description="Facilities have enough redundancy to meet availability requirements",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
+    ),
+    "A.8.20": FrameworkControl(
+        id="A.8.20",
+        name="Networks Security",
+        description="Networks and network devices are secured, managed and controlled to protect information",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
+    ),
+    "A.8.24": FrameworkControl(
+        id="A.8.24",
+        name="Use of Cryptography",
+        description="Rules for the effective use of cryptography, including key management, are defined and applied",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
+    ),
+    "A.8.25": FrameworkControl(
+        id="A.8.25",
+        name="Secure Development Life Cycle",
+        description="Rules for the secure development of software and systems are established and applied",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
+    ),
+    "A.8.27": FrameworkControl(
+        id="A.8.27",
+        name="Secure System Architecture and Engineering Principles",
+        description="Principles for engineering secure systems are established, maintained and applied to development",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
+    ),
+    "A.8.28": FrameworkControl(
+        id="A.8.28",
+        name="Secure Coding",
+        description="Secure coding principles are applied to software development",
+        framework=ComplianceFramework.ISO27001,
+        category="Technological Controls"
     ),
 }
 
-# NIST Cybersecurity Framework
+# NIST Cybersecurity Framework 2.0
 NIST_CSF_CONTROLS = {
-    "PR.AC-1": FrameworkControl(
-        id="PR.AC-1",
+    "PR.AA-01": FrameworkControl(
+        id="PR.AA-01",
         name="Identities and Credentials Management",
-        description="Identities and credentials are issued, managed, verified, revoked, and audited for authorized devices, users and processes",
+        description="Identities and credentials for authorized users, services, and hardware are managed by the organization",
         framework=ComplianceFramework.NIST_CSF,
-        category="Protect - Access Control"
+        category="Protect - Identity Management, Authentication, and Access Control"
     ),
-    "PR.AC-7": FrameworkControl(
-        id="PR.AC-7",
-        name="Users, Devices, and Assets Authentication",
-        description="Users, devices, and other assets are authenticated commensurate with the risk of the transaction",
+    "PR.AA-03": FrameworkControl(
+        id="PR.AA-03",
+        name="Authentication",
+        description="Users, services, and hardware are authenticated",
         framework=ComplianceFramework.NIST_CSF,
-        category="Protect - Access Control"
+        category="Protect - Identity Management, Authentication, and Access Control"
     ),
-    "PR.DS-2": FrameworkControl(
-        id="PR.DS-2",
+    "PR.DS-02": FrameworkControl(
+        id="PR.DS-02",
         name="Data-in-transit Protection",
-        description="Data-in-transit is protected",
+        description="The confidentiality, integrity, and availability of data-in-transit are protected",
         framework=ComplianceFramework.NIST_CSF,
         category="Protect - Data Security"
     ),
-    "PR.DS-5": FrameworkControl(
-        id="PR.DS-5",
-        name="Protections Against Data Leaks",
-        description="Protections against data leaks are implemented",
+    "PR.DS-10": FrameworkControl(
+        id="PR.DS-10",
+        name="Data-in-use Protection",
+        description="The confidentiality, integrity, and availability of data-in-use are protected",
         framework=ComplianceFramework.NIST_CSF,
         category="Protect - Data Security"
     ),
-    "DE.AE-5": FrameworkControl(
-        id="DE.AE-5",
-        name="Incident Alert Thresholds",
-        description="Incident alert thresholds are established",
+    "PR.PS-01": FrameworkControl(
+        id="PR.PS-01",
+        name="Configuration Management",
+        description="Configuration management practices are established and applied",
         framework=ComplianceFramework.NIST_CSF,
-        category="Detect - Anomalies and Events"
+        category="Protect - Platform Security"
     ),
-    "DE.CM-1": FrameworkControl(
-        id="DE.CM-1",
+    "PR.IR-04": FrameworkControl(
+        id="PR.IR-04",
+        name="Resource Capacity",
+        description="Adequate resource capacity to ensure availability is maintained",
+        framework=ComplianceFramework.NIST_CSF,
+        category="Protect - Technology Infrastructure Resilience"
+    ),
+    "DE.CM-01": FrameworkControl(
+        id="DE.CM-01",
         name="Network Monitoring",
-        description="The network is monitored to detect potential cybersecurity events",
+        description="Networks and network services are monitored to find potentially adverse events",
         framework=ComplianceFramework.NIST_CSF,
-        category="Detect - Security Continuous Monitoring"
-    ),
-    "PR.IP-1": FrameworkControl(
-        id="PR.IP-1",
-        name="Baseline Configuration",
-        description="A baseline configuration of information technology/industrial control systems is created and maintained",
-        framework=ComplianceFramework.NIST_CSF,
-        category="Protect - Information Protection Processes"
+        category="Detect - Continuous Monitoring"
     ),
 }
 
@@ -322,28 +329,28 @@ MITRE_ATTCK_TECHNIQUES = {
     ),
 }
 
-# PCI DSS 3.2.1 Requirements
+# PCI DSS 4.0.1 Requirements
 PCI_DSS_CONTROLS = {
-    "4.1": FrameworkControl(
-        id="4.1",
-        name="Use Strong Cryptography for Cardholder Data Transmission",
-        description="Use strong cryptography and security protocols to safeguard sensitive cardholder data during transmission",
+    "4.2.1": FrameworkControl(
+        id="4.2.1",
+        name="Strong Cryptography During Transmission",
+        description="Strong cryptography and security protocols safeguard cardholder data during transmission over open, public networks",
         framework=ComplianceFramework.PCI_DSS,
-        category="Requirement 4 - Encrypt transmission of cardholder data"
+        category="Requirement 4 - Protect cardholder data with strong cryptography during transmission"
     ),
-    "6.5.1": FrameworkControl(
-        id="6.5.1",
-        name="Injection Flaws",
-        description="Address common coding vulnerabilities in software-development processes, particularly injection flaws",
+    "6.2.4": FrameworkControl(
+        id="6.2.4",
+        name="Prevention of Common Software Attacks",
+        description="Software engineering techniques prevent or mitigate common attacks, including injection, in bespoke and custom software",
         framework=ComplianceFramework.PCI_DSS,
-        category="Requirement 6 - Develop and maintain secure systems"
+        category="Requirement 6 - Develop and maintain secure systems and software"
     ),
-    "8.2": FrameworkControl(
-        id="8.2",
-        name="User Authentication and Password Management",
-        description="Assign a unique ID to each person with computer access",
+    "8.3.1": FrameworkControl(
+        id="8.3.1",
+        name="User Authentication",
+        description="All user access to system components is authenticated with at least one authentication factor",
         framework=ComplianceFramework.PCI_DSS,
-        category="Requirement 8 - Identify and authenticate access"
+        category="Requirement 8 - Identify users and authenticate access to system components"
     ),
 }
 
@@ -356,10 +363,10 @@ SOC2_CONTROLS = {
         framework=ComplianceFramework.SOC2,
         category="Common Criteria - Logical and Physical Access Controls"
     ),
-    "CC6.6": FrameworkControl(
-        id="CC6.6",
+    "CC6.7": FrameworkControl(
+        id="CC6.7",
         name="Transmission of Data",
-        description="The entity implements logical access security measures to protect against threats from sources outside its system boundaries",
+        description="The entity restricts the transmission of information to authorized users and processes, and protects it during transmission",
         framework=ComplianceFramework.SOC2,
         category="Common Criteria - Logical and Physical Access Controls"
     ),

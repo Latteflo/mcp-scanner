@@ -10,7 +10,7 @@ from .network import (
     resolve_hostname
 )
 from .probe import skip, strip_echo, tool_arguments, tool_properties, track_probes
-from .safety import looks_mutating, may_call
+from .safety import looks_mutating, looks_reading, may_call
 from .transport import mcp_post, negotiate, parse_reply
 from .version import __version__
 
@@ -29,6 +29,7 @@ __all__ = [
     "tool_properties",
     "track_probes",
     "looks_mutating",
+    "looks_reading",
     "may_call",
     "mcp_post",
     "negotiate",

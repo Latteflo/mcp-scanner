@@ -3,7 +3,7 @@
 [![Tests](https://github.com/Latteflo/mcp-scanner/workflows/Tests/badge.svg)](https://github.com/Latteflo/mcp-scanner/actions)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-0.4.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-green.svg)](https://github.com/Latteflo/mcp-scanner/releases)
 
 Security auditing tool for [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) servers. Detects authentication gaps, injection risks, AI-specific attack vectors (tool poisoning, indirect prompt injection), and maps findings to compliance frameworks.
 
@@ -53,7 +53,7 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 - stdio: servers that run as a local command, as most do in Claude Desktop and VS Code (CLI only)
 
 ### Honest results
-Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or `--active` needed, or requests that failed. A compliance control counts as passing only if its checks really ran.
+Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or permission to call tools needed, replies that were inconclusive, or requests that failed. A compliance control counts as passing only if its checks really ran.
 
 ### Report Formats
 - Terminal (default)
@@ -64,11 +64,11 @@ Every report lists the checks that reached no verdict and why: nothing to test o
 
 ### Compliance Frameworks
 Every finding is automatically mapped to applicable controls across:
-- ISO/IEC 27001:2013
-- NIST Cybersecurity Framework (CSF)
+- ISO/IEC 27001:2022
+- NIST Cybersecurity Framework (CSF) 2.0
 - NIST SP 800-53 Rev. 5
 - MITRE ATT&CK
-- PCI DSS 3.2.1
+- PCI DSS 4.0.1
 - SOC 2 Type II
 
 ---
@@ -97,6 +97,8 @@ mcp-scanner serve --port 9090   # custom port
 mcp-scanner serve --no-browser  # headless / server use
 ```
 
+The dashboard answers only to `localhost`, IP addresses and the `--host` name, so that other websites cannot use it through your browser. Behind a proxy, add its name with `--allow-host scanner.example`. It has no login, so do not expose it to others.
+
 ---
 
 ## Installation
@@ -123,6 +125,9 @@ make up                                      # dashboard on http://localhost:808
 ```bash
 # Basic scan — terminal output
 mcp-scanner scan --target http://localhost:3000
+
+# Also test the inside of two tools, by calling them
+mcp-scanner scan --target http://localhost:3000 --allow-tool search_docs --allow-tool get_status
 
 # Save SARIF for GitHub Security tab
 mcp-scanner scan --target http://localhost:3000 --format sarif --output results.sarif
@@ -155,22 +160,32 @@ The scanner **runs this command with your rights**, just as an MCP client would.
 | `--stdio COMMAND` | Start this server and scan it, instead of `--target` |
 | `--env NAME[=VALUE]` | Environment variable for the `--stdio` server. Can be repeated |
 | `--token` / `MCP_TOKEN` | Bearer token for servers that require a login |
-| `--active` | Also call tools that may change something. See below |
+| `--allow-tool NAME` | Call this tool to test it. Can be repeated. See below |
+| `--active` | Call **every** tool. See below |
 | `--insecure` | Accept untrusted TLS certificates |
 | `--plugin-dir DIR` | Also run your own checks. This runs the Python code in `DIR` |
 
 ### What a scan does to the server
 
-Some checks only work by calling tools. By default, the scanner calls only tools that look read-only, judging by their annotations and names. With `--active` it calls **every** tool, which can send messages, write files or delete data. Use it only on a test instance.
+**By default, no tool is called.** The scan looks at the connection, the login, the headers and the tool descriptions. It also reads resources and sends some malformed and repeated requests.
+
+Checks for flaws inside tools, such as injection, have to call them. You decide which:
+
+- `--allow-tool NAME` calls only the tools you name. They receive attack strings, so name tools that only read.
+- `--active` calls every tool, which can send messages, write files or delete data. Use it only on a test instance.
+
+The scanner does not guess from names or from the server's own "read-only" labels: a name can mislead, and the labels come from the server being tested.
 
 ### Baseline / diff mode
 ```bash
 # Save current findings as a baseline
 mcp-scanner scan --target http://localhost:3000 --save-baseline baseline.json
 
-# Future scans only report NEW findings not in the baseline
+# Future scans report only what is new: another ID, another tool, or a higher severity
 mcp-scanner scan --target http://localhost:3000 --baseline baseline.json
 ```
+
+Use the same `--allow-tool` or `--active` options for both scans. Baselines from version 0.4 and earlier did not record tools and are not used; save a new one.
 
 ### Compliance
 ```bash
@@ -197,7 +212,7 @@ mcp-scanner checks
 | 2 | CRITICAL severity findings present |
 | 3 | The scan could not be completed: no connection, or checks whose requests failed |
 
-Skipped checks do not change the exit code; the output lists them.
+Skipped and inconclusive checks do not change the exit code; the output lists them. **Without `--allow-tool` or `--active`, code 0 says nothing about flaws inside tools.**
 
 ### Your own checks
 See [`plugins/example_headers_check.py`](plugins/example_headers_check.py), then run with `--plugin-dir plugins`.
@@ -277,7 +292,8 @@ jobs:
         with:
           target: http://localhost:3000/mcp
           token: ${{ secrets.MCP_TOKEN }}   # optional
-          # active: 'true'                  # only for a test instance
+          allow-tools: search_docs get_status   # tools that are safe to call
+          # active: 'true'                  # calls every tool; only for a test instance
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:

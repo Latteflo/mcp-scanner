@@ -493,8 +493,8 @@ async def mcp_post(
 
     ``headers`` replace the user's credentials, which is how checks try forged
     tokens. ``authenticate=False`` sends no credentials at all. Raises
-    ToolCallWithheld instead of calling a tool that may change something, unless
-    the scan is active; every check goes through here, so none can bypass it.
+    ToolCallWithheld instead of calling a tool the user did not allow; every check
+    goes through here, so none can bypass it.
     """
     if payload.get("method") == "tools/call":
         tool = (payload.get("params") or {}).get("name")

@@ -199,6 +199,7 @@ async def check_oauth_scope(server: MCPServer) -> Optional[Vulnerability]:
             f"Advertised scope: {advertised_scope!r}",
         ] + bypass_scenarios,
         affected_component="OAuth 2.0 Scope Validation",
+        affected=bypass_scenarios,
         cwe_id="CWE-863",
         cvss_score=8.1,
     )

@@ -6,136 +6,160 @@ Tests for SQL injection, command injection, and path traversal
 import re
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Tuple
 
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import looks_mutating, mcp_post, strip_echo, tool_arguments
+from utils import looks_mutating, looks_reading, mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
+from utils.probe import record_withheld, skip
+from utils.transport import parse_reply
 
 logger = get_logger("injection")
 
 
-async def check_sql_injection(server: MCPServer) -> Optional[Vulnerability]:
+_SQL_TOOL_WORDS = ("sql", "query", "database", "select")
+
+# Error text that only a database produces.
+_SQL_ERROR = re.compile(
+    r"""sql\ syntax | sqlstate | \bora-\d{5}\b | pg::syntaxerror
+      | syntax\ error\ at\ or\ near                       # PostgreSQL
+      | near\ \\*"[^"]*":\ syntax\ error                  # SQLite
+      | unclosed\ quotation | unterminated\ quoted\ string
+      | quoted\ string\ not\ properly\ terminated""",
+    re.IGNORECASE | re.VERBOSE,
+)
+# Other parsers say this too, so it counts only if a harmless word does not cause it.
+_PARSER_ERROR = re.compile(r"syntax error|unrecognized token", re.IGNORECASE)
+# Search languages, where a stray quote is a mistake but not an injection.
+_SEARCH_ERROR = re.compile(r"fts5|tsquery", re.IGNORECASE)
+
+# Nothing here is valid SQL, because a payload that runs could also delete. In
+# particular no "OR 1=1", which would widen an UPDATE or DELETE.
+_HARMLESS = "mcpscanner"
+_UNBALANCED = ("mcpscanner'", "mcpscanner\"'")
+#: Inside a quoted SQL string, two quotes are one literal quote, so this is valid again.
+_BALANCED = "mcpscanner''"
+
+
+async def _ask(server: MCPServer, tool: str, value: str) -> Tuple[bool, str]:
+    """Call a tool; returns whether the call failed, and the reply without our own text."""
+    arguments = tool_arguments(server, tool, value, ("query", "sql", "input", "search"))
+    request = {
+        "jsonrpc": "2.0",
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": arguments},
+        "id": 1,
+    }
+    status, text, _ = await mcp_post(server, request, timeout=5.0)
+    reply = parse_reply(text)
+    result = reply.get("result")
+    failed = (
+        status >= 400 or "error" in reply or (isinstance(result, dict) and bool(result.get("isError")))
+    )
+    return failed, strip_echo(text, value)
+
+
+def _sql_finding(server: MCPServer, tool: str, payload: str, shown: bool) -> Vulnerability:
+    if shown:
+        title = "SQL Injection Vulnerability Detected"
+        reason = "A database error message was returned when tested with an unbalanced quote"
+        evidence = "SQL error message detected in response"
+    else:
+        title = "Likely SQL Injection (Errors Hidden)"
+        reason = (
+            "A single quote makes the call fail, while plain text and two quotes work. The "
+            "server hides the error, but this is how a quote inside a SQL string behaves"
+        )
+        evidence = f"Fails with {payload}, works with {_HARMLESS} and {_BALANCED}"
+    return Vulnerability.create(
+        id="MCP-INJ-001",
+        title=title,
+        description=(
+            f"The tool '{tool}' of the MCP server at {server.url} appears to put user input "
+            f"directly into a SQL query. {reason}."
+        ),
+        severity=Severity.CRITICAL if shown else Severity.HIGH,
+        category="Injection",
+        remediation=(
+            "Fix SQL injection vulnerabilities:\n"
+            "- Use parameterized queries (prepared statements)\n"
+            "- Never concatenate user input into SQL\n"
+            "- Implement input validation and sanitization\n"
+            "- Use ORM frameworks when possible\n"
+            "- Apply principle of least privilege to database users\n"
+            "- Use stored procedures with parameterized inputs"
+        ),
+        evidence=[f"Vulnerable tool: {tool}", f"Test payload: {payload}", evidence],
+        affected_component=f"Tool: {tool}",
+        cwe_id="CWE-89",
+        cvss_score=9.8 if shown else 8.1,
+    )
+
+
+async def _probe_sql(server: MCPServer, tool: str) -> Tuple[Optional[Vulnerability], str]:
+    """Returns a finding, or else why there is no verdict ("" when the tool held)."""
+    normal_failed, normal = await _ask(server, tool, _HARMLESS)
+    replies = []
+    for payload in _UNBALANCED:
+        failed, text = await _ask(server, tool, payload)
+        if _SQL_ERROR.search(text) or (
+            _PARSER_ERROR.search(text)
+            and not _PARSER_ERROR.search(normal)
+            and not _SEARCH_ERROR.search(text)
+        ):
+            return _sql_finding(server, tool, payload, shown=True), ""
+        replies.append((failed, text))
+
+    if normal_failed:
+        return None, "fails even with plain text"
+    if all(reply == (False, normal) for reply in replies):
+        return None, ""
+
+    # A quote makes a difference. Repeat the first call to see if anything would.
+    repeated = await _ask(server, tool, _HARMLESS)
+    balanced_failed, _ = await _ask(server, tool, _BALANCED)
+    if replies[0][0] and not repeated[0] and not balanced_failed:
+        return _sql_finding(server, tool, _UNBALANCED[0], shown=False), ""
+    if repeated != (False, normal):
+        return None, "answers differently every time"
+    return None, "treats quotes differently without saying why"
+
+
+async def check_sql_injection(server: MCPServer) -> List[Vulnerability]:
     """
-    Check for SQL injection vulnerabilities in MCP tools.
+    Check for SQL injection in tools whose names suggest SQL.
 
-    Strategy: find tools whose names suggest SQL interaction, send injection
-    payloads, then look for database error messages in the response.
+    Compares plain text with unbalanced quotes. A database error proves the flaw.
+    Many servers hide the error, so a difference without one is followed up, and
+    reported as inconclusive rather than passed when it stays unexplained.
 
-    We only report a vulnerability when injection is *confirmed* by the server's
-    own error output. We do NOT flag tools just because their name contains
-    "sql" or "query" — that would produce false positives for any tool that
-    handles SQL safely via parameterised queries.
+    A name with "sql" or "query" is never enough: a tool that uses parameterised
+    queries is safe.
     """
-    if not server.tools:
-        return None
-
-    # Unbalanced quotes: enough to break a concatenated query in any database.
-    # Nothing here is valid SQL, because a payload that runs could also delete.
-    # In particular no "OR 1=1", which would widen an UPDATE or DELETE.
-    sql_payloads = [
-        "mcp-scanner'",
-        "mcp-scanner\"'",
-    ]
-
-    # Substrings that indicate a tool likely accepts SQL as input.
-    # "search" is intentionally excluded — it matches too broadly and most
-    # search tools don't write raw SQL.
-    sql_tool_keywords = ["sql", "query", "database", "select"]
-
-    sql_tools = [
-        tool for tool in server.tools
-        if any(kw in tool.lower() for kw in sql_tool_keywords)
-    ]
-
-    if not sql_tools:
-        return None
-
-    # Error strings that appear in database exception messages.
-    # Match only patterns that cannot plausibly appear in a normal 200 response
-    # (e.g. "mysql" alone is too broad; "sql syntax" is specific enough).
-    sql_error_indicators = [
-        "sql syntax",
-        "syntax error",
-        "unclosed quotation",
-        "quoted string not properly terminated",
-        "unterminated quoted string",  # PostgreSQL
-        "unrecognized token",  # SQLite
-        "pg::syntaxerror",  # PostgreSQL via pg gem
-    ]
-
-    for tool in sql_tools:
-        for payload in sql_payloads:
-            arguments = tool_arguments(
-                server, tool, payload, ("query", "sql", "input", "search")
-            )
-            if arguments is None:
-                break
-            try:
-                request_data = {
-                    "jsonrpc": "2.0",
-                    "method": "tools/call",
-                    "params": {
-                        "name": tool,
-                        "arguments": arguments,
-                    },
-                    "id": 1,
-                }
-
-                status, text, _ = await mcp_post(server, request_data, timeout=5.0)
-
-                # Only flag when the server leaks an actual database error.
-                # A 500 response alone is not enough — the body must contain
-                # recognisable DB error text.
-                reply = strip_echo(text, payload).lower()
-                if any(indicator in reply for indicator in sql_error_indicators) or re.search(
-                    r"\bora-\d{5}\b", reply
-                ):
-                    return Vulnerability.create(
-                        id="MCP-INJ-001",
-                        title="SQL Injection Vulnerability Detected",
-                        description=(
-                            f"The MCP server at {server.url} is vulnerable to SQL injection "
-                            f"in the tool '{tool}'. A database error message was returned "
-                            "when tested with an injection payload, indicating that user input "
-                            "is being concatenated directly into a SQL query."
-                        ),
-                        severity=Severity.CRITICAL,
-                        category="Injection",
-                        remediation=(
-                            "Fix SQL injection vulnerabilities:\n"
-                            "- Use parameterized queries (prepared statements)\n"
-                            "- Never concatenate user input into SQL\n"
-                            "- Implement input validation and sanitization\n"
-                            "- Use ORM frameworks when possible\n"
-                            "- Apply principle of least privilege to database users\n"
-                            "- Use stored procedures with parameterized inputs"
-                        ),
-                        evidence=[
-                            f"Vulnerable tool: {tool}",
-                            f"Test payload: {payload}",
-                            "SQL error message detected in response",
-                        ],
-                        affected_component=f"Tool: {tool}",
-                        cwe_id="CWE-89",
-                        cvss_score=9.8,
-                    )
-
-            except (ConnectionError, TimeoutError) as e:
-                logger.debug(f"Connection error testing {tool}: {e}")
-                continue
-            except Exception as e:
-                logger.debug(f"Unexpected error testing {tool}: {e}")
-                continue
-
-    # All payloads were tested and none triggered a DB error — no confirmed injection.
-    # The tool may well be safe; we don't speculate.
-    return None
+    found: List[Vulnerability] = []
+    unclear: List[str] = []
+    for tool in server.tools:
+        if not any(word in tool.lower() for word in _SQL_TOOL_WORDS):
+            continue
+        if tool_arguments(server, tool, _HARMLESS, ()) is None:
+            continue
+        try:
+            vuln, doubt = await _probe_sql(server, tool)
+        except Exception as e:  # recorded by mcp_post
+            logger.debug(f"Error testing {tool}: {e}")
+            continue
+        if vuln:
+            found.append(vuln)
+        elif doubt:
+            unclear.append(f"{tool} {doubt}")
+    if unclear:
+        skip("inconclusive: " + "; ".join(unclear), incomplete=True)
+    return found
 
 
-async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
+async def check_command_injection(server: MCPServer) -> List[Vulnerability]:
     """
     Check for command injection vulnerabilities in MCP tools.
 
@@ -148,7 +172,7 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
     actual execution to report a vulnerability.
     """
     if not server.tools:
-        return None
+        return []
 
     # Each payload asks the shell for a product. The product itself is not in the
     # payload, so it can only come back if a shell really evaluated it.
@@ -169,11 +193,12 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
     ]
 
     if not cmd_tools:
-        return None
+        return []
 
     # The product, or the output of id(1).
     executed = re.compile(rf"{7919 * 7907}|\b[ug]id=\d+")
 
+    found: List[Vulnerability] = []
     for tool in cmd_tools:
         for payload in cmd_payloads:
             arguments = tool_arguments(
@@ -196,7 +221,7 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
 
                 # Only flag on confirmed execution evidence.
                 if executed.search(text):
-                    return Vulnerability.create(
+                    found.append(Vulnerability.create(
                         id="MCP-INJ-003",
                         title="Command Injection Vulnerability Detected",
                         description=(
@@ -223,7 +248,8 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-78",
                         cvss_score=9.8,
-                    )
+                    ))
+                    break
 
             except (ConnectionError, TimeoutError) as e:
                 logger.debug(f"Connection error testing {tool}: {e}")
@@ -232,10 +258,10 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
                 logger.debug(f"Unexpected error testing {tool}: {e}")
                 continue
 
-    return None
+    return found
 
 
-async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
+async def check_path_traversal(server: MCPServer) -> List[Vulnerability]:
     """
     Check for path traversal vulnerabilities in MCP tools.
 
@@ -247,7 +273,7 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
     that rejects traversal sequences or restricts access to a chroot is safe.
     """
     if not server.tools:
-        return None
+        return []
 
     path_payloads = [
         "../../etc/passwd",
@@ -269,9 +295,16 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
         if any(kw in tool.lower() for kw in file_tool_keywords)
         and not looks_mutating(server, tool)
     ]
+    # A name like "file_tool" does not tell. Under --active, leave those out
+    # unless the user named them.
+    if server.active_probing:
+        for tool in list(file_tools):
+            if not looks_reading(tool) and tool not in server.allowed_tools:
+                record_withheld(tool)
+                file_tools.remove(tool)
 
     if not file_tools:
-        return None
+        return []
 
     # Content that only appears if a real system file was read.
     # These are specific enough that false positives are extremely unlikely.
@@ -283,6 +316,7 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
         "nobody:",
     ]
 
+    found: List[Vulnerability] = []
     for tool in file_tools:
         for payload in path_payloads:
             arguments = tool_arguments(
@@ -304,7 +338,7 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
                 status, text, _ = await mcp_post(server, request_data, timeout=5.0)
 
                 if any(indicator in text for indicator in system_file_indicators):
-                    return Vulnerability.create(
+                    found.append(Vulnerability.create(
                         id="MCP-INJ-005",
                         title="Path Traversal Vulnerability Detected",
                         description=(
@@ -332,7 +366,8 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-22",
                         cvss_score=8.6,
-                    )
+                    ))
+                    break
 
             except (ConnectionError, TimeoutError) as e:
                 logger.debug(f"Connection error testing {tool}: {e}")
@@ -341,4 +376,4 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
                 logger.debug(f"Unexpected error testing {tool}: {e}")
                 continue
 
-    return None
+    return found
