@@ -46,16 +46,14 @@ _SSRF_PROBES = [
     "http://[::1]/",
 ]
 
-# Strings that only appear if the server actually fetched the internal target.
+# Strings that only appear if the server actually fetched the internal target. None may
+# be part of a probe: servers repeat addresses in errors, sometimes slightly changed.
 _SSRF_HIT_INDICATORS = [
     # AWS IMDSv1 metadata response fields
     "ami-id",
     "instance-id",
     "instance-type",
     "security-credentials",
-    # GCP metadata
-    "computemetadata",
-    "google-internal",
 ]
 
 # Strings in error messages that reveal the server attempted the connection

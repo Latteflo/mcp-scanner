@@ -6,14 +6,23 @@ Connects to an MCP server and lists what it exposes
 import re
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional
 
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import MCPServer
 from utils.logger import get_logger
+from utils.stdio import display_command
 from utils.text import printable
-from utils.transport import Negotiation, header, mcp_post, negotiate, parse_reply
+from utils.transport import (
+    Negotiation,
+    close,
+    header,
+    mcp_post,
+    negotiate,
+    negotiate_stdio,
+    parse_reply,
+)
 
 logger = get_logger("discovery")
 
@@ -98,6 +107,34 @@ class MCPDiscovery:
             )
         logger.warning(f"No MCP server found at {server.origin}{given_path}: {self.error}")
         return None
+
+    async def probe_command(
+        self, command: List[str], env: Optional[Dict[str, str]] = None
+    ) -> Optional[MCPServer]:
+        """
+        Start an MCP server that speaks stdio and list its tools and resources.
+
+        Returns None if that fails, with the reason in ``self.error``. The caller
+        must stop the server with ``utils.transport.close``.
+        """
+        server = MCPServer(
+            host="localhost",
+            port=0,
+            protocol="stdio",
+            command=command,
+            command_env=env or {},
+            display=display_command(command),
+            active_probing=self.active,
+        )
+        attempt = await negotiate_stdio(command, server.command_env)
+        if attempt.session is None:
+            self.error = attempt.error
+            return None
+        try:
+            return await self._describe(server, attempt)
+        except BaseException:
+            await close(server)
+            raise
 
     @staticmethod
     def _is_mcp_login(attempt: Negotiation) -> bool:

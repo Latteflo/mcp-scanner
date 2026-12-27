@@ -9,7 +9,7 @@ from typing import Optional
 # The scanner makes its own modules importable before it loads a plugin.
 from models import MCPServer, Severity, Vulnerability
 from scanner.plugins import SecurityCheckPlugin
-from utils import http_get
+from utils import http_get, skip
 
 
 class SecurityHeadersPlugin(SecurityCheckPlugin):
@@ -22,6 +22,8 @@ class SecurityHeadersPlugin(SecurityCheckPlugin):
     
     async def check(self, server: MCPServer) -> Optional[Vulnerability]:
         """Check for security headers"""
+        if server.transport == "stdio":
+            return skip("the server does not use HTTP")
         try:
             status, text, headers = await http_get(server.endpoint, timeout=10.0)
             

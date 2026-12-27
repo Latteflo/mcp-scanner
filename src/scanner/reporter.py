@@ -6,6 +6,7 @@ Creates reports in various formats
 import json
 import sys
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 from collections import Counter
 from typing import List, Sequence
@@ -208,7 +209,7 @@ class ReportGenerator:
                     {
                         "physicalLocation": {
                             "artifactLocation": {
-                                "uri": server_info.url,
+                                "uri": quote(server_info.url, safe=":/[]@"),
                                 "uriBaseId": "%SRCROOT%",
                             }
                         }

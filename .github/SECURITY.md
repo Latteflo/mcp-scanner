@@ -69,6 +69,11 @@ We practice coordinated vulnerability disclosure. We will:
 - `--active` calls every tool, including ones that may write, delete or send
 - Redirects to another origin are not followed, so a token stays with its server
 
+### Servers started with `--stdio`
+- The command runs with your rights. Put a server you do not trust in a container
+- It does not see your environment variables, except basic ones and those given with `--env`
+- The dashboard cannot start commands, because it has no login
+
 ### Plugins
 - `--plugin-dir` runs the Python code in that directory; only use code you trust
 

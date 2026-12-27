@@ -50,8 +50,7 @@ Usable as a **web dashboard**, a **CLI**, or in **CI/CD pipelines** via SARIF ou
 ### Transport Support
 - Streamable HTTP, protocol versions 2026-07-28 (stateless) and 2025-11-25 and earlier (sessions)
 - HTTP+SSE, the older transport
-
-Servers that only speak stdio cannot be scanned.
+- stdio: servers that run as a local command, as most do in Claude Desktop and VS Code (CLI only)
 
 ### Honest results
 Every report lists the checks that reached no verdict and why: nothing to test on this server, a login or `--active` needed, or requests that failed. A compliance control counts as passing only if its checks really ran.
@@ -137,8 +136,24 @@ MCP_TOKEN=... mcp-scanner scan --target https://example.com/mcp
 
 If the target has no path, `/mcp` and `/sse` are tried as well.
 
+### Scan a local (stdio) server
+```bash
+# The command from your Claude Desktop or VS Code configuration
+mcp-scanner scan --stdio "npx -y @modelcontextprotocol/server-filesystem /tmp"
+
+# Pass a credential the server needs; without a value, yours is passed on
+mcp-scanner scan --stdio "python my_server.py" --env API_KEY
+
+# A server you do not trust belongs in a container
+mcp-scanner scan --stdio "docker run -i --rm node:22-slim npx -y some-mcp-server"
+```
+
+The scanner **runs this command with your rights**, just as an MCP client would. The server sees only basic environment variables such as `PATH` and `HOME`, plus those you pass with `--env`. It is stopped when the scan ends. The 11 checks about HTTP, logins and network exposure do not apply and are listed as skipped.
+
 | Option | Meaning |
 |--------|---------|
+| `--stdio COMMAND` | Start this server and scan it, instead of `--target` |
+| `--env NAME[=VALUE]` | Environment variable for the `--stdio` server. Can be repeated |
 | `--token` / `MCP_TOKEN` | Bearer token for servers that require a login |
 | `--active` | Also call tools that may change something. See below |
 | `--insecure` | Accept untrusted TLS certificates |
@@ -269,6 +284,8 @@ jobs:
           sarif_file: mcp-scan.sarif
 ```
 
+To scan a stdio server, use `stdio: python my_server.py` instead of `target`, and list the variables it needs in `env: NAME OTHER_NAME`.
+
 The job fails on HIGH and CRITICAL findings and on incomplete scans. Findings appear in the GitHub Security tab.
 
 ---
@@ -288,7 +305,7 @@ ruff check .
 
 How a scan works:
 
-1. `scanner/discovery.py` connects through `utils/transport.py`, which negotiates the protocol version and transport.
+1. `scanner/discovery.py` connects through `utils/transport.py`, which negotiates the protocol version and transport. `utils/stdio.py` runs local servers.
 2. `scanner/analyzer.py` runs every check in `checks/registry.py` and records a result for each: finding, passed, skipped or error.
 3. `scanner/reporter.py`, `scanner/pdf_reporter.py`, `compliance/` and the dashboard in `web/` all show those same results.
 

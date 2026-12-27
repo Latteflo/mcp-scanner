@@ -7,7 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Scans servers built with the official MCP SDK, over Streamable HTTP (protocol 2026-07-28 and earlier) and HTTP+SSE. Previously the scanner could not connect to them
-- `--token`, `--active`, `--insecure` and `--plugin-dir`; the first three also in the dashboard
+- `--stdio` scans servers that run as a local command, with `--env` for their variables
+- `--token`, `--active`, `--insecure` and `--plugin-dir`; `--token`, `--active` and `--insecure` are also in the dashboard
 - Every report shows which checks were skipped or failed, and why
 - GitHub Action with inputs; tests that scan real servers
 
@@ -24,6 +25,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Text from a scanned server could run scripts in the dashboard and HTML reports
 - Web pages that are not MCP servers were reported as vulnerable ones
 - Findings based only on a server repeating the scanner's own input
+- Prompt injection and tool chaining findings based on parts of words or on file parameters
+- The ReDoS check could pass a vulnerable server that was briefly busy
 - `compliance --framework` was ignored; the dashboard ran different checks from the CLI
 - The installed package lacked its entry point; the Docker images did not work
 

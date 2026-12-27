@@ -15,6 +15,7 @@ from utils.probe import track_probes
 
 logger = get_logger("analyzer")
 
+_LOCAL = "does not apply to a server that is started locally"
 _LOGIN_NEEDED = "the server requires a login; pass a token to test this"
 
 
@@ -68,6 +69,8 @@ class SecurityAnalyzer:
                 incomplete or status == "error",
             )
 
+        if check.network_only and server.command:
+            return outcome("skipped", _LOCAL)
         if check.needs_tools and not server.tools:
             if server.login_required:
                 return outcome("skipped", _LOGIN_NEEDED, incomplete=True)

@@ -7,6 +7,8 @@ Three generations of MCP are in use, and a scanner meets all of them:
   up to 2025-11-25  Streamable HTTP. An ``initialize`` handshake, often a session.
   2024-11-05        HTTP+SSE. Requests are POSTed, answers arrive on a GET stream.
 
+Servers started as a local command speak the first two over stdio (utils.stdio).
+
 ``negotiate`` finds out which one a server speaks. ``mcp_post`` sends one JSON-RPC
 request accordingly and returns the HTTP status, the JSON-RPC reply as text and the
 response headers. Payloads are sent as given, so checks can send malformed ones.
@@ -16,7 +18,7 @@ import asyncio
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Dict, Optional
+from typing import Any, AsyncIterator, Dict, Optional, Sequence
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
@@ -24,12 +26,16 @@ import aiohttp
 from .network import MAX_BODY_BYTES, Response, ResponseTooLarge, open_request, read_limited
 from .probe import record_answer, record_failure, record_withheld
 from .safety import may_call
+from .stdio import StdioProcess
 from .version import __version__
 
 STATELESS_VERSION = "2026-07-28"
 SESSION_VERSION = "2025-11-25"
 CLIENT_INFO = {"name": "mcp-scanner", "version": __version__}
 MAX_RETRY_WAIT = 5.0
+# Starting a server may include downloading it, as with npx and uvx.
+STARTUP_TIMEOUT = 60.0
+_PROBE_TIMEOUT = 10.0
 
 _ACCEPT = {"Accept": "application/json, text/event-stream"}
 _HANDSHAKE_ID = "mcp-scanner-handshake"
@@ -49,6 +55,7 @@ class Session:
     capabilities: Dict[str, Any] = field(default_factory=dict)
     server_info: Dict[str, Any] = field(default_factory=dict)
     session_id: Optional[str] = None
+    process: Optional[StdioProcess] = None
 
     @property
     def stateless(self) -> bool:
@@ -249,14 +256,19 @@ async def _negotiate_stateless(endpoint, headers, verify_ssl, timeout) -> Negoti
     status, text, reply_headers = await _post(
         endpoint, payload, {**_ACCEPT, **extra, **headers}, verify_ssl, timeout
     )
+    return Negotiation(
+        _session_from_discover("streamable-http", text), status, text, reply_headers
+    )
+
+
+def _session_from_discover(transport: str, text: str) -> Optional[Session]:
     result = parse_reply(text).get("result")
-    session = None
-    if isinstance(result, dict) and STATELESS_VERSION in (result.get("supportedVersions") or []):
-        info = (result.get("_meta") or {}).get(_META + "serverInfo") or result.get("serverInfo")
-        session = Session(
-            "streamable-http", STATELESS_VERSION, result.get("capabilities") or {}, info or {}
-        )
-    return Negotiation(session, status, text, reply_headers)
+    if not isinstance(result, dict):
+        return None
+    if STATELESS_VERSION not in (result.get("supportedVersions") or []):
+        return None
+    info = (result.get("_meta") or {}).get(_META + "serverInfo") or result.get("serverInfo")
+    return Session(transport, STATELESS_VERSION, result.get("capabilities") or {}, info or {})
 
 
 def _session_from_initialize(transport: str, text: str, session_id: str = "") -> Optional[Session]:
@@ -325,6 +337,88 @@ async def negotiate(
     return outcome
 
 
+# ── stdio ─────────────────────────────────────────────────────────────────────
+
+
+async def negotiate_stdio(command: Sequence[str], env: Dict[str, str]) -> Negotiation:
+    """
+    Start a server and find out how to talk to it, newest protocol first.
+
+    As the specification asks, anything but a proper answer to server/discover
+    means an older server that wants a handshake.
+    """
+    discover, _ = _stateless_request({"jsonrpc": "2.0", "id": 1, "method": "server/discover"})
+    process = None
+    try:
+        process = await StdioProcess.start(command, env)
+        silent = False
+        try:
+            text = await process.request(discover, _PROBE_TIMEOUT, patient=True)
+            session = _session_from_discover("stdio", text)
+        except TimeoutError:
+            # Either still starting, or an older server that ignores the question.
+            silent, session = True, None
+        except ConnectionError:
+            # Some servers quit over it. One that never works fails again below.
+            session = None
+            await process.close()
+            process = await StdioProcess.start(command, env)
+
+        if session is None:
+            text = await process.request(initialize_request(), STARTUP_TIMEOUT)
+            session = _session_from_initialize("stdio", text)
+            if session:
+                await process.notify("notifications/initialized")
+            elif silent:
+                text = await process.request(discover, _PROBE_TIMEOUT)
+                session = _session_from_discover("stdio", text)
+        if session:
+            session.process = process
+            return Negotiation(session)
+        error = "the program answered, but not as an MCP server"
+    except TimeoutError:
+        error = "the program does not answer as an MCP server"
+    except ConnectionError as e:
+        error = str(e)
+        if process and (words := await process.last_words()):
+            error += f": {words}"
+    except BaseException:
+        if process:
+            await process.close()
+        raise
+    if process:
+        await process.close()
+    return Negotiation(error=error)
+
+
+async def _stdio_exchange(server: Any, payload: dict, timeout: float) -> Response:
+    if payload.get("method") == "initialize":
+        # As over HTTP, a handshake must not touch the session in use.
+        process = await StdioProcess.start(server.command, server.command_env)
+        try:
+            return 200, await process.request(payload, max(timeout, _PROBE_TIMEOUT)), {}
+        finally:
+            await process.close()
+
+    session = server._session
+    if session is None or not session.process.usable:
+        await close(server)
+        attempt = await negotiate_stdio(server.command, server.command_env)
+        if attempt.session is None:
+            raise ConnectionError(attempt.error)
+        session = server._session = attempt.session
+    if session.stateless:
+        payload, _ = _stateless_request(payload)
+    return 200, await session.process.request(payload, timeout), {}
+
+
+async def close(server: Any) -> None:
+    """End a scan. Stops the server if the scan started it."""
+    session, server._session = server._session, None
+    if session and session.process:
+        await session.process.close()
+
+
 # ── The entry point for checks ────────────────────────────────────────────────
 
 
@@ -360,6 +454,9 @@ def _retry_after(headers: dict) -> float:
 
 
 async def _exchange(server: Any, payload: dict, auth: dict, own: bool, timeout: float) -> Response:
+    if server.command:
+        return await _stdio_exchange(server, payload, timeout)
+
     session = server._session if own else None
     if session is None:
         # A session belongs to the credentials that opened it, so a request with

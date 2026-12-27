@@ -1,4 +1,6 @@
 import asyncio
+import os
+import shlex
 import sys
 from collections import Counter
 from pathlib import Path
@@ -15,7 +17,8 @@ from compliance.coverage import FRAMEWORK_NAMES
 from scanner import MCPDiscovery, PluginManager, ReportGenerator, SecurityAnalyzer
 from utils import __version__, setup_logger
 from utils.text import for_terminal
-from utils.transport import public_url
+from utils.stdio import display_command
+from utils.transport import close, public_url
 
 console = Console()
 
@@ -37,7 +40,13 @@ def cli():
 def connection_options(command):
     """Options shared by every command that connects to a server."""
     for option in reversed([
-        click.option("--target", "-t", required=True, help="Target MCP server URL"),
+        click.option("--target", "-t", help="URL of the MCP server"),
+        click.option("--stdio", metavar="COMMAND",
+                     help="Command that starts the MCP server, for servers that speak stdio. "
+                          "It runs with your rights"),
+        click.option("--env", "env", multiple=True, metavar="NAME[=VALUE]",
+                     help="Environment variable for the --stdio server. Without a value, "
+                          "your own is passed on. Can be repeated"),
         click.option("--token", envvar="MCP_TOKEN", show_envvar=True,
                      help="Bearer token for servers that require a login"),
         click.option("--active", is_flag=True,
@@ -51,7 +60,35 @@ def connection_options(command):
     return command
 
 
-async def _connect_and_analyze(target, token, active, insecure, plugin_dir):
+def _parse_command(target, stdio, env):
+    """Turn --stdio and --env into (command, environment); (None, {}) for a URL."""
+    if bool(target) == bool(stdio):
+        raise click.UsageError("Give either --target or --stdio.")
+    if not stdio:
+        if env:
+            raise click.UsageError("--env needs --stdio.")
+        return None, {}
+    source = click.get_current_context().get_parameter_source("token")
+    if source is click.core.ParameterSource.COMMANDLINE:
+        raise click.UsageError("--token is for --target. Use --env to pass a credential.")
+    try:
+        command = shlex.split(stdio, posix=os.name != "nt")
+    except ValueError as e:
+        raise click.UsageError(f"--stdio: {e}") from None
+    if not command:
+        raise click.UsageError("--stdio: the command is empty.")
+    variables = {}
+    for item in env:
+        name, given, value = item.partition("=")
+        if not given:
+            if name not in os.environ:
+                raise click.UsageError(f"--env: {name} is not set.")
+            value = os.environ[name]
+        variables[name] = value
+    return command, variables
+
+
+async def _connect_and_analyze(target, command, env, token, active, insecure, plugin_dir):
     """Discover and analyze a server. Exits with INCOMPLETE if it cannot connect."""
     extra_checks = []
     if plugin_dir:
@@ -61,7 +98,10 @@ async def _connect_and_analyze(target, token, active, insecure, plugin_dir):
 
     with console.status("[bold green]Discovering MCP server..."):
         discovery = MCPDiscovery(verify_ssl=not insecure, token=token, active=active)
-        server = await discovery.probe_server(target)
+        if command:
+            server = await discovery.probe_command(command, env)
+        else:
+            server = await discovery.probe_server(target)
     if not server:
         console.print("[bold red]❌ Could not connect to MCP server[/bold red]")
         console.print(f"[dim]{for_terminal(discovery.error)}[/dim]")
@@ -80,8 +120,11 @@ async def _connect_and_analyze(target, token, active, insecure, plugin_dir):
     console.print()
 
     analyzer = SecurityAnalyzer(extra_checks)
-    with console.status("[bold green]Analyzing security posture..."):
-        await analyzer.scan(server)
+    try:
+        with console.status("[bold green]Analyzing security posture..."):
+            await analyzer.scan(server)
+    finally:
+        await close(server)
     console.print("[green]✓[/green] Analysis complete\n")
     return server, analyzer
 
@@ -92,9 +135,12 @@ def _print_untested(results) -> None:
     console.print(
         f"[bold]{len(results) - len(open_checks)} of {len(results)} checks reached a verdict[/bold]"
     )
+    by_reason = {}
     for result in open_checks:
-        mark = "[red]failed [/red]" if result.status == "error" else "[dim]skipped[/dim]"
-        console.print(f"  {mark} {for_terminal(result.title)}: [dim]{for_terminal(result.reason)}[/dim]")
+        by_reason.setdefault((result.status, result.reason), []).append(result.title)
+    for (status, reason), titles in by_reason.items():
+        mark = "[red]failed [/red]" if status == "error" else "[dim]skipped[/dim]"
+        console.print(f"  {mark} {for_terminal(', '.join(titles))}: [dim]{for_terminal(reason)}[/dim]")
 
 
 def _exit_code(vulnerabilities, results) -> int:
@@ -132,19 +178,22 @@ def _run(work, verbose: bool) -> None:
               help="Path to a baseline scan JSON. Only new findings (not in the baseline) are reported.")
 @click.option("--save-baseline", default=None,
               help="Save current findings as a baseline JSON to this path for future diff scans.")
-def scan(target, token, active, insecure, plugin_dir, verbose, output, format, baseline, save_baseline):
+def scan(target, stdio, env, token, active, insecure, plugin_dir, verbose, output, format, baseline, save_baseline):
     """Scan an MCP server for security vulnerabilities.
 
     Exit codes: 0 no HIGH or CRITICAL findings, 1 HIGH, 2 CRITICAL,
     3 the scan could not be completed.
     """
 
+    command, variables = _parse_command(target, stdio, env)
+
     async def run_scan() -> int:
         setup_logger(level="DEBUG" if verbose else "INFO")
         console.print("\n[bold cyan]🔍 Starting MCP Security Scan[/bold cyan]")
-        console.print(f"[dim]Target: {for_terminal(public_url(target))}[/dim]\n")
+        console.print(f"[dim]Target: {for_terminal(display_command(command) if command else public_url(target))}[/dim]\n")
 
-        server, analyzer = await _connect_and_analyze(target, token, active, insecure, plugin_dir)
+        server, analyzer = await _connect_and_analyze(
+            target, command, variables, token, active, insecure, plugin_dir)
         vulnerabilities = analyzer.vulnerabilities
 
         # Save first: the baseline must hold everything, not only what is new.
@@ -195,21 +244,24 @@ def scan(target, token, active, insecure, plugin_dir, verbose, output, format, b
 @click.option("--format", "-f", type=click.Choice(["json", "terminal", "markdown"]), default="terminal")
 @click.option("--framework", "-fw", multiple=True, type=click.Choice(list(FRAMEWORK_NAMES)),
               help="Specific frameworks to assess (can be used multiple times)")
-def compliance(target, token, active, insecure, plugin_dir, verbose, output, format, framework):
+def compliance(target, stdio, env, token, active, insecure, plugin_dir, verbose, output, format, framework):
     """Run compliance assessment against security frameworks.
 
     Uses the same exit codes as scan.
     """
+
+    command, variables = _parse_command(target, stdio, env)
 
     async def run_compliance() -> int:
         from compliance import ComplianceReportGenerator
 
         setup_logger(level="DEBUG" if verbose else "INFO")
         console.print("\n[bold cyan]🔒 Starting Compliance Assessment[/bold cyan]")
-        console.print(f"[dim]Target: {for_terminal(public_url(target))}[/dim]")
+        console.print(f"[dim]Target: {for_terminal(display_command(command) if command else public_url(target))}[/dim]")
         console.print(f"[dim]Frameworks: {', '.join(framework) or 'all'}[/dim]\n")
 
-        server, analyzer = await _connect_and_analyze(target, token, active, insecure, plugin_dir)
+        server, analyzer = await _connect_and_analyze(
+            target, command, variables, token, active, insecure, plugin_dir)
         reporter = ComplianceReportGenerator(analyzer.results, framework)
         if format == "terminal":
             reporter.generate_terminal_report(server, analyzer.vulnerabilities)

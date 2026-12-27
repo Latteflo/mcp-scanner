@@ -22,13 +22,18 @@ class MCPServer(BaseModel):
     # Credentials. Excluded from repr and from every serialised report.
     query: str = Field(default="", exclude=True, repr=False)
     auth_token: Optional[str] = Field(default=None, exclude=True, repr=False)
+    # How to start it, for stdio servers. Both can hold credentials too.
+    command: List[str] = Field(default_factory=list, exclude=True, repr=False)
+    command_env: Dict[str, str] = Field(default_factory=dict, exclude=True, repr=False)
+    #: The command for display, with secrets masked
+    display: str = Field(default="", exclude=True)
 
     # How to talk to it
     verify_ssl: bool = Field(default=True, description="Verify TLS certificates")
     active_probing: bool = Field(
         default=False, description="Allow calls to tools that may change something"
     )
-    transport: str = Field(default="streamable-http", description="streamable-http or sse")
+    transport: str = Field(default="streamable-http", description="streamable-http, sse or stdio")
     protocol_version: Optional[str] = Field(default=None, description="Negotiated MCP version")
 
     # Server information
@@ -76,6 +81,8 @@ class MCPServer(BaseModel):
     @property
     def url(self) -> str:
         """Server URL for display. The query string is left out: it may hold a key."""
+        if self.command:
+            return f"stdio:{self.display}"
         return f"{self.origin}{self.path}"
 
     @property

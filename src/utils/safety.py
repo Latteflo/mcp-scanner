@@ -25,9 +25,10 @@ _CHANGING = {
 }
 
 
-def _words(name: str) -> set[str]:
+def words(name: str) -> list[str]:
+    """The words of a tool name, however it joins them: get_user, getUser, get-user."""
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
-    return set(re.findall(r"[a-z]+", spaced.lower()))
+    return re.findall(r"[a-z]+", spaced.lower())
 
 
 def looks_mutating(server: Any, tool: str) -> bool:
@@ -35,7 +36,7 @@ def looks_mutating(server: Any, tool: str) -> bool:
     annotations = server.tool_annotations.get(tool) or {}
     if annotations.get("readOnlyHint") is not None:
         return not annotations["readOnlyHint"]
-    return bool(annotations.get("destructiveHint")) or bool(_words(tool) & _CHANGING)
+    return bool(annotations.get("destructiveHint")) or not _CHANGING.isdisjoint(words(tool))
 
 
 def is_mutating(server: Any, tool: str) -> bool:
@@ -48,7 +49,7 @@ def is_mutating(server: Any, tool: str) -> bool:
     if looks_mutating(server, tool):
         return True
     declared = (server.tool_annotations.get(tool) or {}).get("readOnlyHint")
-    return declared is None and not _words(tool) & _READING
+    return declared is None and _READING.isdisjoint(words(tool))
 
 
 def may_call(server: Any, tool: str) -> bool:
