@@ -22,6 +22,7 @@ class ProbeLog:
     last_error: str = ""
     withheld: set[str] = field(default_factory=set)
     skip_reason: str = ""
+    incomplete: bool = False
 
 
 _current: ContextVar[Optional[ProbeLog]] = ContextVar("probe_log", default=None)
@@ -54,10 +55,16 @@ def record_withheld(tool: str) -> None:
         log.withheld.add(tool)
 
 
-def skip(reason: str) -> None:
-    """Say why a check does not apply. Use as ``return skip("...")``."""
+def skip(reason: str, incomplete: bool = False) -> None:
+    """
+    Say why a check reached no verdict. Use as ``return skip("...")``.
+
+    ``incomplete`` means it would apply but could not be carried out, as opposed
+    to having nothing to test on this server.
+    """
     if log := _current.get():
         log.skip_reason = reason
+        log.incomplete = incomplete
 
 
 # ── Tool arguments ────────────────────────────────────────────────────────────

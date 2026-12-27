@@ -3,25 +3,51 @@ Compliance-focused Report Generator
 Generates compliance reports for auditing purposes
 """
 
+import re
 import sys
 from pathlib import Path
-from typing import List, Dict
+from typing import Any, Dict, List, Sequence
 from datetime import datetime
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import MCPServer, Vulnerability
 from compliance.mapper import ComplianceMapper
 from compliance.frameworks import ComplianceFramework
+from compliance.coverage import framework_coverage
+from utils.text import for_terminal, printable
 from utils.logger import get_logger
 
 logger = get_logger("compliance_reporter")
 
 
+def _md(text: Any) -> str:
+    """Keep text from the server from acting as Markdown or HTML."""
+    return re.sub(r"([\\`*_\[\]<>|#!])", r"\\\1", printable(text).replace("\n", " "))
+
+
 class ComplianceReportGenerator:
     """Generates compliance-focused reports"""
     
-    def __init__(self):
+    def __init__(self, results: Sequence[Any], frameworks: Sequence[str] = ()):
+        """
+        Args:
+            results: Outcome of every check, from SecurityAnalyzer.results
+            frameworks: Frameworks to report on; all when empty
+        """
         self.mapper = ComplianceMapper()
+        self.coverage = framework_coverage(results, self.mapper, frameworks)
+
+    def _summary(self, vuln_dicts: List[Dict]) -> Dict:
+        """Affected frameworks, limited to the selected ones."""
+        summary = self.mapper.get_compliance_summary(vuln_dicts)
+        return {f: data for f, data in summary.items() if f.value in self.coverage}
+
+    @staticmethod
+    def _status(entry: Dict) -> str:
+        # Never "compliant": a scan sees only a small part of what a framework asks.
+        if entry["failing"]:
+            return "Gaps found"
+        return "Incomplete" if entry["not_tested"] else "No gaps found"
     
     def generate_terminal_report(
         self,
@@ -47,8 +73,8 @@ class ComplianceReportGenerator:
         info_table = Table(show_header=False, box=box.SIMPLE)
         info_table.add_column("Field", style="bold cyan")
         info_table.add_column("Value")
-        info_table.add_row("Target Server", server.url)
-        info_table.add_row("Server Name", server.name or "Unknown")
+        info_table.add_row("Target Server", for_terminal(server.url))
+        info_table.add_row("Server Name", for_terminal(server.name or "Unknown"))
         info_table.add_row("Assessment Date", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         info_table.add_row("Total Vulnerabilities", str(len(vulnerabilities)))
         
@@ -57,40 +83,28 @@ class ComplianceReportGenerator:
         
         # Get compliance summary
         vuln_dicts = [v.to_dict() for v in vulnerabilities]
-        summary = self.mapper.get_compliance_summary(vuln_dicts)
+        summary = self._summary(vuln_dicts)
         
         # Framework Summary Table
         console.print("[bold]Compliance Framework Summary[/bold]\n")
         
         framework_table = Table(show_header=True, box=box.ROUNDED)
-        framework_table.add_column("Framework", style="bold")
-        framework_table.add_column("Status", justify="center")
-        framework_table.add_column("Affected Controls", justify="center")
-        framework_table.add_column("Critical", justify="center", style="red")
-        framework_table.add_column("High", justify="center", style="orange1")
-        
-        for framework, data in summary.items():
-            framework_name = self.mapper._get_framework_name(framework)
-            status = "❌ Non-Compliant" if data['compliance_status'] == 'NON_COMPLIANT' else "✅ Compliant"
-            
+        for heading in ("Framework", "Result", "Failing", "Passing", "Not tested", "No check"):
+            framework_table.add_column(heading)
+        for entry in self.coverage.values():
             framework_table.add_row(
-                framework_name,
-                status,
-                str(data['affected_control_count']),
-                str(data['critical_vulns']),
-                str(data['high_vulns'])
+                entry["name"], self._status(entry), str(entry["failing"]),
+                str(entry["passing"]), str(entry["not_tested"]), str(entry["not_covered"]),
             )
-        
+
         console.print(framework_table)
         console.print()
         
         # Detailed Framework Analysis
         console.print("[bold]Detailed Framework Analysis[/bold]\n")
         
-        for framework in [ComplianceFramework.ISO27001, ComplianceFramework.NIST_CSF, 
-                          ComplianceFramework.NIST_800_53, ComplianceFramework.MITRE_ATTCK]:
-            if framework in summary:
-                self._print_framework_details(console, framework, vuln_dicts)
+        for framework in summary:
+            self._print_framework_details(console, framework, vuln_dicts)
         
         # Remediation Priority
         console.print("\n[bold]Remediation Priorities[/bold]\n")
@@ -115,7 +129,7 @@ class ComplianceReportGenerator:
         framework_name = gap_analysis['framework_name']
         
         console.print(f"\n[bold cyan]📋 {framework_name}[/bold cyan]")
-        console.print(f"Status: [red]NON-COMPLIANT[/red] | Affected Controls: {gap_analysis['total_affected_controls']}")
+        console.print(f"Status: [red]Gaps found[/red] | Affected Controls: {gap_analysis['total_affected_controls']}")
         
         # Controls table
         if gap_analysis['affected_controls']:
@@ -155,7 +169,7 @@ class ComplianceReportGenerator:
             frameworks = self.mapper.get_frameworks(vuln.id)
             priority_table.add_row(
                 f"P{priority}",
-                vuln.title[:50] + "..." if len(vuln.title) > 50 else vuln.title,
+                for_terminal(vuln.title[:50] + "..." if len(vuln.title) > 50 else vuln.title),
                 str(len(frameworks))
             )
             priority += 1
@@ -164,7 +178,7 @@ class ComplianceReportGenerator:
             frameworks = self.mapper.get_frameworks(vuln.id)
             priority_table.add_row(
                 f"P{priority}",
-                vuln.title[:50] + "..." if len(vuln.title) > 50 else vuln.title,
+                for_terminal(vuln.title[:50] + "..." if len(vuln.title) > 50 else vuln.title),
                 str(len(frameworks))
             )
             priority += 1
@@ -181,7 +195,7 @@ class ComplianceReportGenerator:
         import json
         
         vuln_dicts = [v.to_dict() for v in vulnerabilities]
-        summary = self.mapper.get_compliance_summary(vuln_dicts)
+        summary = self._summary(vuln_dicts)
         
         # Build comprehensive report
         report = {
@@ -193,7 +207,8 @@ class ComplianceReportGenerator:
                 framework.value: data 
                 for framework, data in summary.items()
             },
-            'framework_gap_analysis': {}
+            'framework_gap_analysis': {},
+            'framework_coverage': self.coverage,
         }
         
         # Add detailed gap analysis for each framework
@@ -205,7 +220,7 @@ class ComplianceReportGenerator:
         output_file = Path(output_path)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(report, f, indent=2, default=str)
         
         logger.info(f"JSON compliance report saved to {output_file}")
@@ -220,13 +235,13 @@ class ComplianceReportGenerator:
         """Generate Markdown compliance report"""
         
         vuln_dicts = [v.to_dict() for v in vulnerabilities]
-        summary = self.mapper.get_compliance_summary(vuln_dicts)
+        summary = self._summary(vuln_dicts)
         
         md = []
         md.append("# 🔒 Compliance Assessment Report\n")
         md.append(f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-        md.append(f"**Target:** {server.url}\n")
-        md.append(f"**Server Name:** {server.name or 'Unknown'}\n")
+        md.append(f"**Target:** {_md(server.url)}\n")
+        md.append(f"**Server Name:** {_md(server.name or 'Unknown')}\n")
         md.append(f"**Total Vulnerabilities:** {len(vulnerabilities)}\n")
         md.append("\n---\n")
         
@@ -237,15 +252,15 @@ class ComplianceReportGenerator:
         
         # Framework Summary Table
         md.append("## Framework Compliance Status\n\n")
-        md.append("| Framework | Status | Affected Controls | Critical | High |\n")
-        md.append("|-----------|--------|-------------------|----------|------|\n")
-        
-        for framework, data in summary.items():
-            framework_name = self.mapper._get_framework_name(framework)
-            status = "❌ Non-Compliant" if data['compliance_status'] == 'NON_COMPLIANT' else "✅ Compliant"
-            md.append(f"| {framework_name} | {status} | {data['affected_control_count']} | ")
-            md.append(f"{data['critical_vulns']} | {data['high_vulns']} |\n")
-        
+        md.append("| Framework | Result | Failing | Passing | Not tested | No check |\n")
+        md.append("|-----------|--------|---------|---------|------------|----------|\n")
+        for entry in self.coverage.values():
+            md.append(
+                f"| {entry['name']} | {self._status(entry)} | {entry['failing']} | "
+                f"{entry['passing']} | {entry['not_tested']} | {entry['not_covered']} |\n"
+            )
+        md.append("\n\"No check\" counts controls this scanner cannot assess.\n")
+
         md.append("\n---\n")
         
         # Detailed Analysis per Framework
@@ -253,7 +268,7 @@ class ComplianceReportGenerator:
             gap_analysis = self.mapper.get_framework_gap_analysis(vuln_dicts, framework)
             
             md.append(f"\n## {gap_analysis['framework_name']}\n\n")
-            md.append(f"**Status:** {gap_analysis['compliance_status']}\n")
+            md.append("**Status:** Gaps found\n")
             md.append(f"**Risk Level:** {gap_analysis['risk_level']}\n")
             md.append(f"**Affected Controls:** {gap_analysis['total_affected_controls']}\n\n")
             
@@ -272,8 +287,8 @@ class ComplianceReportGenerator:
         
         critical_vulns = [v for v in vulnerabilities if v.severity.value == "CRITICAL"]
         for i, vuln in enumerate(critical_vulns, 1):
-            md.append(f"{i}. **{vuln.title}** ({vuln.id})\n")
-            md.append(f"   - {vuln.description[:100]}...\n")
+            md.append(f"{i}. **{_md(vuln.title)}** ({vuln.id})\n")
+            md.append(f"   - {_md(vuln.description[:100])}...\n")
             frameworks = self.mapper.get_frameworks(vuln.id)
             md.append(f"   - Affects {len(frameworks)} frameworks\n\n")
         
@@ -281,7 +296,7 @@ class ComplianceReportGenerator:
         output_file = Path(output_path)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding='utf-8') as f:
             f.write(''.join(md))
         
         logger.info(f"Markdown compliance report saved to {output_file}")

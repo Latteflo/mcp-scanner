@@ -5,29 +5,24 @@ Creates reports in various formats
 
 import json
 import sys
+from html import escape
 from pathlib import Path
-from typing import List
+from collections import Counter
+from typing import List, Sequence
 from datetime import datetime
 
 from rich.console import Console
 
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from models import MCPServer, Vulnerability, ScanReport, Severity
+from models import MCPServer, Vulnerability, ScanReport
+from checks.registry import CheckResult
 from utils.logger import get_logger
+from utils.text import for_markup, for_terminal
+from utils.version import __version__
 
 console = Console()
 logger = get_logger("reporter")
-
-# The number of distinct security checks the analyzer runs.
-# This must match the number of _check_* methods called in SecurityAnalyzer.scan().
-# Update this constant whenever a check is added or removed from the analyzer.
-#
-# Current checks (13):
-#   Auth, Encryption, Tools Exposure, Config (port), Config (version disclosure),
-#   CORS, Rate Limiting, SQL Injection, Command Injection, Path Traversal,
-#   Tool Poisoning (AI-001), Over-permissive Schema (AI-002), Indirect Injection (AI-003)
-TOTAL_CHECKS = 13
 
 
 class ReportGenerator:
@@ -38,7 +33,9 @@ class ReportGenerator:
         server_info: MCPServer,
         vulnerabilities: List[Vulnerability],
         output_path: str,
-        format: str = "json",  # json, html, pdf, terminal
+        format: str = "json",  # json, html, pdf, sarif, terminal
+        *,
+        results: Sequence[CheckResult],
     ) -> str:
         """
         Generate a report.
@@ -47,25 +44,25 @@ class ReportGenerator:
             server_info: Scanned server information
             vulnerabilities: List of found vulnerabilities
             output_path: Path to save report
-            format: Report format (json, html, pdf, terminal)
+            format: Report format (json, html, pdf, sarif, terminal)
+            results: Outcome of every check, from SecurityAnalyzer.results
 
         Returns:
             Path to generated report
         """
         logger.info(f"Generating {format} report...")
 
-        # `failed_checks` is the count of individual vulnerability findings, not
-        # the count of check methods that found something. A single check method
-        # (e.g. _check_configuration) can contribute multiple findings (port +
-        # version). We cap passed_checks at 0 to avoid negative numbers when
-        # findings exceed TOTAL_CHECKS.
+        statuses = Counter(r.status for r in results)
         report = ScanReport(
             scan_id=f"scan-{datetime.now().strftime('%Y%m%d-%H%M%S')}",
             target=server_info.to_dict(),
             vulnerabilities=[v.to_dict() for v in vulnerabilities],
-            total_checks=TOTAL_CHECKS,
-            failed_checks=len(vulnerabilities),
-            passed_checks=max(0, TOTAL_CHECKS - len(vulnerabilities)),
+            total_checks=len(results),
+            passed_checks=statuses["passed"],
+            failed_checks=statuses["finding"],
+            skipped_checks=statuses["skipped"],
+            error_checks=statuses["error"],
+            checks=[r.to_dict() for r in results],
         )
 
         report.completed_at = datetime.now()
@@ -77,7 +74,7 @@ class ReportGenerator:
         elif format == "html":
             return await self._generate_html(report, output_path, server_info, vulnerabilities)
         elif format == "pdf":
-            return await self._generate_pdf(report, output_path, server_info, vulnerabilities)
+            return await self._generate_pdf(output_path, server_info, vulnerabilities, results)
         elif format == "sarif":
             return await self._generate_sarif(report, output_path, server_info, vulnerabilities)
         else:  # terminal
@@ -103,17 +100,17 @@ class ReportGenerator:
         output_file = Path(output_path)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         html_content = self._create_html_report(report, server_info, vulnerabilities)
-        with open(output_file, "w") as f:
+        with open(output_file, "w", encoding="utf-8") as f:
             f.write(html_content)
         logger.info(f"HTML report saved to {output_file}")
         return str(output_file)
 
     async def _generate_pdf(
         self,
-        report: ScanReport,
         output_path: str,
         server_info: MCPServer,
         vulnerabilities: List[Vulnerability],
+        results: Sequence[CheckResult],
     ) -> str:
         """Generate PDF report via PDFReportGenerator."""
         # PDFReportGenerator handles its own file creation and path setup.
@@ -128,6 +125,7 @@ class ReportGenerator:
             server_info=server_info,
             vulnerabilities=vulnerabilities,
             output_path=str(output_file),
+            results=results,
         )
         logger.info(f"PDF report saved to {pdf_path}")
         return pdf_path
@@ -232,8 +230,8 @@ class ReportGenerator:
                     "tool": {
                         "driver": {
                             "name": "MCP Security Scanner",
-                            "version": "0.2.1",
-                            "informationUri": "https://github.com/Latteflo/mcp-security-scanner",
+                            "version": __version__,
+                            "informationUri": "https://github.com/Latteflo/mcp-scanner",
                             "rules": rules,
                         }
                     },
@@ -241,8 +239,18 @@ class ReportGenerator:
                     # Invocation metadata — useful for audit trails in GitHub
                     "invocations": [
                         {
-                            "executionSuccessful": True,
-                            "commandLine": f"mcp-security-scanner scan --target {server_info.url}",
+                            "executionSuccessful": report.error_checks == 0,
+                            # Checks without a verdict, so that a clean result is
+                            # not read as more than it is.
+                            "toolExecutionNotifications": [
+                                {
+                                    "level": "error" if c["status"] == "error" else "note",
+                                    "message": {"text": f"{c['title']}: {c['reason']}"},
+                                }
+                                for c in report.checks
+                                if c["status"] in ("skipped", "error")
+                            ],
+                            "commandLine": f"mcp-scanner scan --target {server_info.url}",
                             "startTimeUtc": report.started_at.isoformat(),
                             "endTimeUtc": report.completed_at.isoformat()
                             if report.completed_at
@@ -253,7 +261,7 @@ class ReportGenerator:
             ],
         }
 
-        with open(output_file, "w") as f:
+        with open(output_file, "w", encoding="utf-8") as f:
             json.dump(sarif_doc, f, indent=2, default=str)
 
         logger.info(f"SARIF report saved to {output_file}")
@@ -267,12 +275,14 @@ class ReportGenerator:
     ):
         """Display report in terminal"""
         console.print("\n[bold]📊 Scan Report Summary[/bold]\n")
-        console.print(f"[cyan]Target:[/cyan] {server_info.url}")
+        console.print(f"[cyan]Target:[/cyan] {for_terminal(server_info.url)}")
         console.print(f"[cyan]Scan ID:[/cyan] {report.scan_id}")
         console.print(f"[cyan]Duration:[/cyan] {report.duration_seconds:.2f}s\n")
         console.print(f"[cyan]Total Checks:[/cyan] {report.total_checks}")
         console.print(f"[green]Passed:[/green] {report.passed_checks}")
-        console.print(f"[red]Failed:[/red] {report.failed_checks}\n")
+        console.print(f"[red]Found problems:[/red] {report.failed_checks}")
+        console.print(f"[yellow]Skipped:[/yellow] {report.skipped_checks}")
+        console.print(f"[yellow]Errors:[/yellow] {report.error_checks}\n")
         risk_score = report.risk_score
         risk_color = "red" if risk_score > 70 else "yellow" if risk_score > 40 else "green"
         console.print(f"[{risk_color}]Risk Score:[/{risk_color}] {risk_score}/100\n")
@@ -285,11 +295,15 @@ class ReportGenerator:
     ) -> str:
         """Create HTML report content"""
         severity_counts = report.severity_counts
+        target = escape(server_info.url)
+        server_info = for_markup(server_info)
+        vulnerabilities = [for_markup(v) for v in vulnerabilities]
 
         html = f"""
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="utf-8">
     <title>MCP Security Scan Report</title>
     <style>
         body {{ font-family: Arial, sans-serif; margin: 40px; background: #f5f5f5; }}
@@ -312,6 +326,8 @@ class ReportGenerator:
         .medium-badge {{ background: #fbc02d; color: #333; }}
         .low-badge {{ background: #1976d2; }}
         .info-badge {{ background: #388e3c; }}
+        table {{ width: 100%; border-collapse: collapse; }}
+        th, td {{ text-align: left; padding: 8px; border-bottom: 1px solid #ddd; }}
         pre {{ background: #f5f5f5; padding: 10px; border-radius: 5px; overflow-x: auto; }}
         .risk-score {{ font-size: 48px; font-weight: bold; text-align: center; padding: 20px; }}
         .risk-high {{ color: #d32f2f; }}
@@ -325,7 +341,7 @@ class ReportGenerator:
 
         <div class="summary">
             <h2>Executive Summary</h2>
-            <p><strong>Target:</strong> {server_info.url}</p>
+            <p><strong>Target:</strong> {target}</p>
             <p><strong>Server Name:</strong> {server_info.name or 'Unknown'}</p>
             <p><strong>Scan ID:</strong> {report.scan_id}</p>
             <p><strong>Date:</strong> {report.completed_at}</p>
@@ -341,6 +357,10 @@ class ReportGenerator:
             <div class="stat">
                 <div>Total Checks</div>
                 <div class="stat-value">{report.total_checks}</div>
+            </div>
+            <div class="stat">
+                <div>Without verdict</div>
+                <div class="stat-value">{report.skipped_checks + report.error_checks}</div>
             </div>
             <div class="stat">
                 <div>Vulnerabilities</div>
@@ -391,6 +411,16 @@ class ReportGenerator:
 """
 
         html += """
+        <h2>What was tested</h2>
+        <table>
+            <tr><th>Check</th><th>Result</th><th>Reason</th></tr>
+"""
+        for check in report.checks:
+            html += (
+                f"            <tr><td>{escape(check['title'])}</td><td>{check['status']}</td>"
+                f"<td>{escape(check['reason'])}</td></tr>\n"
+            )
+        html += """        </table>
     </div>
 </body>
 </html>

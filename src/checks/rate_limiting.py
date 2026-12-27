@@ -130,7 +130,8 @@ async def check_rate_limiting(server: MCPServer) -> Optional[Vulnerability]:
         if not rate_limited:
             return skip(
                 f"only {successful_requests} of {num_requests} requests succeeded, "
-                "too few to judge"
+                "too few to judge",
+                incomplete=True,
             )
 
         if rate_limited:

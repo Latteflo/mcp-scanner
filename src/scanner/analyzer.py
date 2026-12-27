@@ -11,7 +11,7 @@ from checks.registry import CHECKS, Check, CheckResult
 from compliance.mapper import ComplianceMapper
 from models import MCPServer, Vulnerability
 from utils.logger import get_logger
-from utils.probe import ProbeLog, track_probes
+from utils.probe import track_probes
 
 logger = get_logger("analyzer")
 
@@ -57,12 +57,20 @@ class SecurityAnalyzer:
         return self.vulnerabilities
 
     async def _run(self, check: Check, server: MCPServer) -> CheckResult:
-        def outcome(status: str, reason: str = "", findings: Sequence[Vulnerability] = ()):
-            return CheckResult(check.key, check.title, check.ids, status, reason, list(findings))
+        def outcome(
+            status: str,
+            reason: str = "",
+            findings: Sequence[Vulnerability] = (),
+            incomplete: bool = False,
+        ) -> CheckResult:
+            return CheckResult(
+                check.key, check.title, check.ids, status, reason, list(findings),
+                incomplete or status == "error",
+            )
 
         if check.needs_tools and not server.tools:
             if server.login_required:
-                return outcome("skipped", _LOGIN_NEEDED)
+                return outcome("skipped", _LOGIN_NEEDED, incomplete=True)
             if problem := server.metadata.get("tools_error"):
                 return outcome("error", f"could not list tools: {problem}")
             return outcome("skipped", "the server lists no tools")
@@ -77,27 +85,24 @@ class SecurityAnalyzer:
         findings = found if isinstance(found, list) else [found] if found else []
         if findings:
             return outcome("finding", findings=findings)
-        return outcome(*self._verdict_without_findings(check, server, log))
 
-    @staticmethod
-    def _verdict_without_findings(
-        check: Check, server: MCPServer, log: ProbeLog
-    ) -> tuple[str, str]:
-        """Decide whether finding nothing means that nothing is there."""
+        # Nothing found. Decide whether that means that nothing is there.
         if log.failed:
             total = log.failed + log.answered
-            return "error", f"{log.failed} of {total} requests failed: {log.last_error}"
+            return outcome("error", f"{log.failed} of {total} requests failed: {log.last_error}")
         if log.skip_reason:
-            return "skipped", log.skip_reason
+            return outcome("skipped", log.skip_reason, incomplete=log.incomplete)
         if log.withheld:
             tools = ", ".join(sorted(log.withheld))
             part = "partly tested; " if log.answered else ""
-            return "skipped", f"{part}needs --active, may change something: {tools}"
+            return outcome(
+                "skipped", f"{part}needs --active, may change something: {tools}", incomplete=True
+            )
+        if check.key == "resource-traversal" and server.login_required:
+            return outcome("skipped", _LOGIN_NEEDED, incomplete=True)
         if not log.answered and not check.static:
-            return "skipped", "no tool on this server takes this kind of input"
-        if server.login_required and check.key == "resource-traversal":
-            return "skipped", _LOGIN_NEEDED
-        return "passed", ""
+            return outcome("skipped", "no tool on this server takes this kind of input")
+        return outcome("passed")
 
     def _map_to_frameworks(self, vuln: Vulnerability) -> None:
         for framework in self.compliance_mapper.get_frameworks(vuln.id):

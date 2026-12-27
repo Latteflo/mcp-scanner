@@ -2,9 +2,10 @@
 PDF Report Generation — clean A4 layout, no emoji, proper ReportLab conventions
 """
 
+import html
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Sequence
 from datetime import datetime
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -21,6 +22,8 @@ from reportlab.platypus import (
 
 from models import MCPServer, Vulnerability, Severity
 from utils.logger import get_logger
+from utils.text import for_markup, printable
+from utils.version import __version__
 
 logger = get_logger("pdf_reporter")
 
@@ -67,7 +70,7 @@ SEV_SLA   = {
 PAGE_W, PAGE_H = A4
 MARGIN    = 2.0 * cm
 CONTENT_W = PAGE_W - 2 * MARGIN
-VERSION   = "0.3.0"
+VERSION   = __version__
 
 # Cover: top band height (painted by _on_cover canvas callback)
 COVER_BAND_H = 9.0 * cm
@@ -196,7 +199,11 @@ class PDFReportGenerator:
     # ── Public API ───────────────────────────────────────────────────────────────
 
     def generate(self, server_info: MCPServer, vulnerabilities: List[Vulnerability],
-                 output_path: str) -> str:
+                 output_path: str, results: Sequence = ()) -> str:
+        # Everything below ends up in ReportLab markup, so escape it once, here.
+        # The URL is a derived property, so its parts are what gets escaped.
+        server_info = for_markup(server_info)
+        vulnerabilities = [for_markup(v, limit=600) for v in vulnerabilities]
         logger.info(f"Generating PDF report to {output_path}")
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -214,12 +221,15 @@ class PDFReportGenerator:
         # Body pages use a smaller top margin — handled by changing doc frame,
         # but SimpleDocTemplate doesn't support per-page margins easily.
         # We use a leading Spacer on every body section instead.
-        story += self._executive_summary(server_info, vulnerabilities)
+        story += self._executive_summary(server_info, vulnerabilities, results)
         story.append(PageBreak())
         story += self._findings(vulnerabilities)
         if vulnerabilities:
             story.append(PageBreak())
             story += self._remediation_plan(vulnerabilities)
+        if results:
+            story.append(PageBreak())
+            story += self._coverage(results)
         story += self._disclaimer()
 
         # Build with cover callback first, body callback for subsequent pages.
@@ -332,7 +342,8 @@ class PDFReportGenerator:
 
     # ── Executive summary ────────────────────────────────────────────────────────
 
-    def _executive_summary(self, server: MCPServer, vulns: List[Vulnerability]) -> list:
+    def _executive_summary(self, server: MCPServer, vulns: List[Vulnerability],
+                           results: Sequence = ()) -> list:
         sev  = _counts(vulns)
         risk = _risk(sev)
         risk_label, risk_fg = _risk_label(risk)
@@ -388,8 +399,7 @@ class PDFReportGenerator:
         elements.append(Paragraph(
             f"This report presents findings from an automated security assessment of the "
             f"MCP server at <b>{server.url or server.host}</b>. "
-            f"The scanner performed {len(SEV_NAMES)} severity-level checks across authentication, "
-            f"injection, AI-specific threats, encryption, and configuration categories. "
+            f"{_coverage_sentence(results)}"
             f"All findings should be verified manually before remediation.",
             self.styles["Body"]
         ))
@@ -579,7 +589,8 @@ class PDFReportGenerator:
         rows = [hdr]
         for i, v in enumerate(sorted_vulns, 1):
             fg, bg, _ = _SEV[v.severity]
-            title = v.title if len(v.title) <= 48 else v.title[:47] + "…"
+            title = html.unescape(v.title)
+            title = html.escape(title if len(title) <= 48 else title[:47] + "…")
             rows.append([
                 Paragraph(str(i),         self.styles["TableCellMuted"]),
                 Paragraph(v.id,           self.styles["TableCell"]),
@@ -607,6 +618,33 @@ class PDFReportGenerator:
         elements.append(t)
         return elements
 
+    # ── Coverage ─────────────────────────────────────────────────────────────────
+
+    def _coverage(self, results: Sequence) -> list:
+        elements = [Spacer(1, 0.6 * cm)]
+        elements.append(self._section_header(
+            "What Was Tested",
+            "A check that was skipped or failed says nothing about the server"
+        ))
+        elements.append(Spacer(1, 0.4 * cm))
+        rows = [[Paragraph(h, self.styles["TableHdr"]) for h in ("CHECK", "RESULT", "REASON")]]
+        for r in results:
+            rows.append([
+                Paragraph(html.escape(printable(r.title)), self.styles["TableCell"]),
+                Paragraph(r.status, self.styles["TableCell"]),
+                Paragraph(html.escape(printable(r.reason)[:400]), self.styles["TableCellMuted"]),
+            ])
+        t = Table(rows, colWidths=[5.6 * cm, 2.0 * cm, CONTENT_W - 7.6 * cm], repeatRows=1)
+        t.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, 0),  C["ink"]),
+            ("PADDING",       (0, 0), (-1, -1),  5),
+            ("GRID",          (0, 0), (-1, -1),  0.5, C["border"]),
+            ("ROWBACKGROUNDS",(0, 1), (-1, -1),  [C["white"], C["bg"]]),
+            ("VALIGN",        (0, 0), (-1, -1),  "MIDDLE"),
+        ]))
+        elements.append(t)
+        return elements
+
     # ── Disclaimer ───────────────────────────────────────────────────────────────
 
     def _disclaimer(self) -> list:
@@ -626,6 +664,16 @@ class PDFReportGenerator:
 
 
 # ── Module-level helpers ─────────────────────────────────────────────────────────
+
+def _coverage_sentence(results: Sequence) -> str:
+    if not results:
+        return ""
+    done = sum(r.status in ("passed", "finding") for r in results)
+    return (
+        f"Of {len(results)} checks, {done} reached a verdict; "
+        f"{len(results) - done} were skipped or failed and are listed at the end. "
+    )
+
 
 def _counts(vulns: List[Vulnerability]) -> dict:
     c = {s: 0 for s in SEV_NAMES}

@@ -31,7 +31,10 @@ class ScanReport(BaseModel):
     # Statistics
     total_checks: int = Field(default=0, description="Total checks performed")
     passed_checks: int = Field(default=0, description="Checks that passed")
-    failed_checks: int = Field(default=0, description="Checks that failed")
+    failed_checks: int = Field(default=0, description="Checks that found something")
+    skipped_checks: int = Field(default=0, description="Checks that did not apply or could not run")
+    error_checks: int = Field(default=0, description="Checks whose requests failed")
+    checks: List[Dict[str, Any]] = Field(default_factory=list, description="Outcome of every check")
     
     # Additional data
     metadata: Dict[str, Any] = Field(default_factory=dict)

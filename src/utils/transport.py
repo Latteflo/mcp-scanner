@@ -14,6 +14,7 @@ response headers. Payloads are sent as given, so checks can send malformed ones.
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Dict, Optional
 from urllib.parse import urljoin, urlsplit
@@ -76,6 +77,16 @@ def parse_reply(text: str) -> dict:
     except ValueError:
         return {}
     return reply if isinstance(reply, dict) else {}
+
+
+def public_url(url: str) -> str:
+    """The part of a URL that is safe to show: no credentials, query or fragment."""
+    scheme, separator, rest = url.partition("://")
+    if not separator:
+        scheme, rest = "", url
+    rest = re.split(r"[?#]", rest, maxsplit=1)[0]
+    authority, slash, path = rest.partition("/")
+    return scheme + separator + authority.rpartition("@")[2] + slash + path
 
 
 def header(headers: Dict[str, str], name: str) -> str:

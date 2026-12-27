@@ -143,7 +143,8 @@ async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
             if not server.active_probing:
                 return skip(
                     f"'{tool}.{param}' uses a pattern that may be slow; confirming it "
-                    "could block the server and needs --active"
+                    "could block the server and needs --active",
+                    incomplete=True,
                 )
 
             baseline = await _timed_call(server, tool, param, _BASELINE_INPUT)

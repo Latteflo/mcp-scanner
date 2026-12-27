@@ -12,6 +12,7 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import MCPServer
 from utils.logger import get_logger
+from utils.text import printable
 from utils.transport import Negotiation, header, mcp_post, negotiate, parse_reply
 
 logger = get_logger("discovery")
@@ -111,8 +112,8 @@ class MCPDiscovery:
         server.transport = session.transport
         server.protocol_version = session.version
         server.capabilities = session.capabilities
-        server.name = session.server_info.get("name") or None
-        server.version = session.server_info.get("version") or None
+        server.name = printable(session.server_info.get("name") or "") or None
+        server.version = printable(session.server_info.get("version") or "") or None
         logger.info(f"MCP {session.version} over {session.transport} at {server.url}")
 
         tools = await self._list(server, "tools")

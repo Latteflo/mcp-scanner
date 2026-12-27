@@ -77,6 +77,8 @@ class CheckResult:
     status: str
     reason: str = ""
     findings: List[Vulnerability] = field(default_factory=list)
+    #: It would apply here, but could not be carried out in full.
+    incomplete: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -85,6 +87,7 @@ class CheckResult:
             "ids": list(self.ids),
             "status": self.status,
             "reason": self.reason,
+            "incomplete": self.incomplete,
             "findings": [v.id for v in self.findings],
         }
 
