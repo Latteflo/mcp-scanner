@@ -292,7 +292,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Start your server here
-      - uses: Latteflo/mcp-scanner@main
+      - uses: Latteflo/mcp-scanner@v0.6.0
         with:
           target: http://localhost:3000/mcp
           token: ${{ secrets.MCP_TOKEN }}   # optional
