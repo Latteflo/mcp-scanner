@@ -132,6 +132,7 @@ async def check_debug_endpoints(server: MCPServer) -> Optional[Vulnerability]:
         ),
         evidence=evidence,
         affected_component="Server Endpoints",
+        affected=[path for path, _, _ in found],
         cwe_id="CWE-489",
         cvss_score=7.5 if has_open_sensitive else 5.3,
     )

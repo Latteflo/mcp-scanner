@@ -81,10 +81,10 @@ async def check_capability_exposure(server: MCPServer) -> Optional[Vulnerability
     # Experimental capabilities
     experimental = capabilities.get("experimental", {})
     if experimental:
-        risky.append((
-            f"experimental ({', '.join(experimental.keys())})",
-            "Non-standard capabilities have not undergone security review",
-        ))
+        risky += [
+            (f"experimental: {name}", "Non-standard capabilities have not undergone security review")
+            for name in experimental
+        ]
 
     # sampling without auth is the worst case
     has_sampling = any(cap == "sampling" for cap, _ in risky)
@@ -123,6 +123,7 @@ async def check_capability_exposure(server: MCPServer) -> Optional[Vulnerability
         ),
         evidence=evidence,
         affected_component="MCP Server Capabilities",
+        affected=[cap for cap, _ in risky],
         cwe_id="CWE-272",
         cvss_score=7.5 if has_sampling and not server.has_authentication else 5.4,
     )

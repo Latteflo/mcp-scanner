@@ -129,6 +129,7 @@ async def check_tools_exposure(server: MCPServer) -> List[Vulnerability]:
                 f"Authentication required: {server.has_authentication}"
             ],
             affected_component="Tool Access Control",
+            affected=dangerous_tools,
             cwe_id="CWE-285",
             cvss_score=9.1 if not server.has_authentication else 7.3
         )

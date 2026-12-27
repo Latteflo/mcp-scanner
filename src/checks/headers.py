@@ -117,6 +117,7 @@ async def check_security_headers(server: MCPServer) -> Optional[Vulnerability]:
             f"Missing headers: {', '.join(missing)}",
         ],
         affected_component="HTTP Response Headers",
+        affected=missing,
         cwe_id="CWE-693",
         cvss_score=4.3,
     )

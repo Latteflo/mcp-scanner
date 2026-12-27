@@ -63,10 +63,11 @@ class SecurityAnalyzer:
             reason: str = "",
             findings: Sequence[Vulnerability] = (),
             incomplete: bool = False,
+            failed: bool = False,
         ) -> CheckResult:
             return CheckResult(
                 check.key, check.title, check.ids, status, reason, list(findings),
-                incomplete or status == "error",
+                incomplete or status == "error", failed or status == "error",
             )
 
         if check.network_only and server.command:
@@ -86,21 +87,28 @@ class SecurityAnalyzer:
                 return outcome("error", f"the check failed: {type(e).__name__}: {e}")
 
         findings = found if isinstance(found, list) else [found] if found else []
-        if findings:
-            return outcome("finding", findings=findings)
 
-        # Nothing found. Decide whether that means that nothing is there.
+        # Finding nothing, or nothing more, only counts for what was really tested.
+        status, reason = "", ""
         if log.failed:
             total = log.failed + log.answered
-            return outcome("error", f"{log.failed} of {total} requests failed: {log.last_error}")
-        if log.skip_reason:
-            return outcome("skipped", log.skip_reason, incomplete=log.incomplete)
-        if log.withheld:
-            tools = ", ".join(sorted(log.withheld))
+            status, reason = "error", f"{log.failed} of {total} requests failed: {log.last_error}"
+        elif log.skip_reason:
+            status, reason = "skipped", log.skip_reason
+        elif log.withheld:
             part = "partly tested; " if log.answered else ""
-            return outcome(
-                "skipped", f"{part}needs --active, may change something: {tools}", incomplete=True
+            need = (
+                "may write to files, so name it with --allow-tool to test it"
+                if server.active_probing
+                else "needs --allow-tool or --active"
             )
+            status, reason = "skipped", f"{part}{need}: {', '.join(sorted(log.withheld))}"
+        incomplete = bool(log.failed or log.incomplete or log.withheld)
+
+        if findings:
+            return outcome("finding", reason if incomplete else "", findings, incomplete, bool(log.failed))
+        if status:
+            return outcome(status, reason, incomplete=incomplete)
         if check.key == "resource-traversal" and server.login_required:
             return outcome("skipped", _LOGIN_NEEDED, incomplete=True)
         if not log.answered and not check.static:

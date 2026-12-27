@@ -86,8 +86,8 @@ def test_baseline_can_be_used_and_renewed_in_one_run(vulnerable_url, tmp_path):
     run("scan", "-t", vulnerable_url, "--save-baseline", first)
     result = run("scan", "-t", vulnerable_url, "--baseline", first, "--save-baseline", second)
     assert result.exit_code == 0
-    ids = [json.loads(p.read_text())["vulnerability_ids"] for p in (first, second)]
-    assert ids[0] == ids[1] != []
+    saved = [json.loads(p.read_text())["findings"] for p in (first, second)]
+    assert saved[0] == saved[1] != []
 
 
 # ── Reports ───────────────────────────────────────────────────────────────────
@@ -103,10 +103,10 @@ def test_reports_list_what_was_not_tested(vulnerable_url, tmp_path):
 
     skipped = next(c for c in report["checks"] if c["check"] == "command-injection")
     assert skipped["status"] == "skipped" and skipped["incomplete"]
-    assert "needs --active" in (tmp_path / "r.html").read_text()
+    assert "needs --allow-tool or --active" in (tmp_path / "r.html").read_text()
     sarif = json.loads((tmp_path / "r.sarif").read_text())["runs"][0]
     notes = [n["message"]["text"] for n in sarif["invocations"][0]["toolExecutionNotifications"]]
-    assert any("needs --active" in n for n in notes)
+    assert any("needs --allow-tool" in n for n in notes)
     assert (tmp_path / "r.pdf").read_bytes().startswith(b"%PDF")
 
 
@@ -191,7 +191,7 @@ async def test_dashboard_runs_the_same_checks_as_the_cli(vulnerable_url):
             assert final["type"] == "complete"
             assert len(final["checks"]) == len(CHECKS)
             controls = [c for f in final["compliance_report"].values() for c in f["controls"]["not_tested"]]
-            assert any("needs --active" in r for c in controls for r in c["reasons"])
+            assert any("needs --allow-tool" in r for c in controls for r in c["reasons"])
 
             for fmt in FORMATS:
                 async with http.post(f"{ui}/api/scan/{scan_id}/export", json={"format": fmt}) as response:

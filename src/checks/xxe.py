@@ -25,7 +25,7 @@ MCP-INJ-007  XXE Injection via Tool XML Parameters
 
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import List
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
@@ -87,11 +87,12 @@ def _xml_params_for_tool(server: MCPServer, tool_name: str) -> list[str]:
     return candidates
 
 
-async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
+async def check_xxe(server: MCPServer) -> List[Vulnerability]:
     """Check for XXE vulnerabilities in tools that accept XML input."""
     if not server.tools:
-        return None
+        return []
 
+    found: List[Vulnerability] = []
     for tool in server.tools:
         xml_params = _xml_params_for_tool(server, tool)
 
@@ -115,7 +116,7 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
             try:
                 _status, body, _headers = await mcp_post(server, request, timeout=6.0)
                 if confirmation in strip_echo(body, payload):
-                    return Vulnerability.create(
+                    found.append(Vulnerability.create(
                         id="MCP-INJ-007",
                         title=f"XML External Entity (XXE) Injection ({label})",
                         description=(
@@ -144,7 +145,8 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-611",
                         cvss_score=9.1,
-                    )
+                    ))
+                    break
             except (ConnectionError, TimeoutError) as e:
                 logger.debug(f"XXE probe error for {tool}: {e}")
                 continue
@@ -152,4 +154,4 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                 logger.debug(f"Unexpected error probing {tool} for XXE: {e}")
                 continue
 
-    return None
+    return found

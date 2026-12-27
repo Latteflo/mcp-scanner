@@ -3,7 +3,7 @@ What a scan says about each compliance control.
 
 failing      A finding maps to the control.
 passing      At least one check for it passed, and none was left unfinished.
-not_tested   Its checks did not apply, failed, or lacked a login or --active.
+not_tested   Its checks did not apply, failed, or lacked a login or leave to call tools.
 not_covered  The scanner has no check for it.
 """
 
@@ -32,11 +32,11 @@ FRAMEWORK_CONTROLS: Dict[str, dict] = {
 }
 
 FRAMEWORK_NAMES = {
-    "ISO27001": "ISO/IEC 27001:2013",
-    "NIST_CSF": "NIST Cybersecurity Framework",
+    "ISO27001": "ISO/IEC 27001:2022",
+    "NIST_CSF": "NIST Cybersecurity Framework 2.0",
     "NIST_800_53": "NIST SP 800-53 Rev. 5",
     "MITRE_ATTCK": "MITRE ATT&CK",
-    "PCI_DSS": "PCI DSS 3.2.1",
+    "PCI_DSS": "PCI DSS 4.0.1",
     "SOC2": "SOC 2 Type II",
 }
 

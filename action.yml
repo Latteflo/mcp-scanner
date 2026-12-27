@@ -14,8 +14,11 @@ inputs:
   token:
     description: 'Bearer token, for servers that require a login'
     default: ''
+  allow-tools:
+    description: 'Names of tools to call, separated by spaces. By default no tool is called'
+    default: ''
   active:
-    description: 'Set to "true" to also call tools that may change something'
+    description: 'Set to "true" to call every tool, also those that change or delete something'
     default: 'false'
   format:
     description: 'terminal, json, html, pdf or sarif'
@@ -39,13 +42,16 @@ runs:
         STDIO: ${{ inputs.stdio }}
         ENV_NAMES: ${{ inputs.env }}
         MCP_TOKEN: ${{ inputs.token }}
+        ALLOW_TOOLS: ${{ inputs.allow-tools }}
         ACTIVE: ${{ inputs.active }}
         FORMAT: ${{ inputs.format }}
         OUTPUT: ${{ inputs.output }}
       run: |
+        set -f
         args=(--format "$FORMAT" --output "$OUTPUT")
         if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
         if [ -n "$STDIO" ]; then args+=(--stdio "$STDIO"); fi
         for name in $ENV_NAMES; do args+=(--env "$name"); done
+        for name in $ALLOW_TOOLS; do args+=(--allow-tool "$name"); done
         if [ "$ACTIVE" = "true" ]; then args+=(--active); fi
         mcp-scanner scan "${args[@]}"

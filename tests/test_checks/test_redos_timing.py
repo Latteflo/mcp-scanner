@@ -32,15 +32,15 @@ async def check(normal, attack):
 
 @pytest.mark.parametrize("normal", [[0.01], [7.0, 0.01], [7.0, 7.0, 0.01]])
 async def test_busy_server_does_not_hide_the_delay(normal):
-    finding, _ = await check(normal, attack=[6.0, 5.0])
+    [finding], _ = await check(normal, attack=[6.0, 5.0])
     assert finding.id == "MCP-DOS-002"
 
 
 async def test_one_slow_answer_is_not_a_finding():
     finding, log = await check([0.01], attack=[6.0, 0.02])
-    assert finding is None and not log.skip_reason
+    assert finding == [] and not log.skip_reason
 
 
 async def test_a_server_that_is_always_slow_is_not_judged():
     finding, log = await check([7.0, 7.0, 7.0], attack=[])
-    assert finding is None and log.incomplete
+    assert finding == [] and log.incomplete

@@ -159,6 +159,7 @@ async def check_jwt_auth(server: MCPServer) -> Optional[Vulnerability]:
                     f"Forged token accepted (HTTP {probe_status})",
                 ],
                 affected_component="JWT Authentication",
+                affected=[label],
                 cwe_id="CWE-347",
                 cvss_score=9.8 if "none" in label else 8.8,
             )

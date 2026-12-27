@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.5.0] - 2026-12-27
+
+### Changed
+- **No tool is called unless you allow it**, with `--allow-tool NAME` (new, also in the dashboard and the GitHub Action) or `--active`. Judging by names and by the server's own labels let tools such as `wipe_search_index` through
+- **Baselines record which tools a finding is about.** A second vulnerable tool, or a higher severity, is reported as new. Baselines from 0.4 and earlier are not used and must be saved again
+- Every vulnerable tool is its own finding, instead of only the first one
+- Compliance mappings follow ISO/IEC 27001:2022, PCI DSS 4.0.1 and NIST CSF 2.0; encryption findings map to SOC 2 CC6.7 instead of CC6.6
+- The dashboard refuses unknown host names and requests from other websites; `serve --allow-host` adds a name
+
+### Fixed
+- SQL injection passed as safe when the server hid its errors. It is now found by comparing replies, or reported as inconclusive
+- Text such as "Operating system: Linux" was reported as a leaked prompt
+- Reports say so when a check found something but could not test everything
+- Exit code 3 also when requests failed in a check whose findings are all in the baseline
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

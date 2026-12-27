@@ -6,7 +6,7 @@ Connects to an MCP server and lists what it exposes
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -35,11 +35,16 @@ class MCPDiscovery:
     """Discovers and probes MCP servers"""
 
     def __init__(
-        self, verify_ssl: bool = True, token: Optional[str] = None, active: bool = False
+        self,
+        verify_ssl: bool = True,
+        token: Optional[str] = None,
+        active: bool = False,
+        allow_tools: Iterable[str] = (),
     ):
         self.verify_ssl = verify_ssl
         self.token = token
         self.active = active
+        self.allow_tools = list(allow_tools)
         self.timeout = 10.0
         #: Why the last probe_server() call returned None.
         self.error = ""
@@ -67,6 +72,7 @@ class MCPDiscovery:
                 verify_ssl=self.verify_ssl,
                 auth_token=self.token,
                 active_probing=self.active,
+                allowed_tools=self.allow_tools,
             )
         except ValueError:
             self.error = "the target is not a valid URL"
@@ -125,6 +131,7 @@ class MCPDiscovery:
             command_env=env or {},
             display=display_command(command),
             active_probing=self.active,
+            allowed_tools=self.allow_tools,
         )
         attempt = await negotiate_stdio(command, server.command_env)
         if attempt.session is None:

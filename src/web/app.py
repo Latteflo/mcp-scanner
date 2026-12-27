@@ -13,6 +13,7 @@ Architecture:
 """
 
 import asyncio
+import ipaddress
 import json
 import sys
 import tempfile
@@ -20,11 +21,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AsyncGenerator, Literal
+from typing import AsyncGenerator, Iterable, Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.datastructures import Headers
 
 # Resolve src/ on the path so we can import project modules the same way the
 # CLI does, regardless of whether the package was pip-installed or run from source.
@@ -34,6 +37,7 @@ from compliance.coverage import FRAMEWORK_NAMES, framework_coverage
 from scanner.discovery import MCPDiscovery
 from scanner.analyzer import SecurityAnalyzer
 from scanner.reporter import ReportGenerator
+from utils import __version__
 from utils.transport import public_url
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -80,6 +84,7 @@ class ScanRequest(BaseModel):
     framework: str | None = None
     token: str | None = None
     active: bool = False
+    allow_tools: list[str] = []
     insecure: bool = False
 
 
@@ -112,6 +117,7 @@ async def _run_scan(state: ScanState, request: ScanRequest) -> None:
             verify_ssl=not request.insecure,
             token=(request.token or "").strip() or None,
             active=request.active,
+            allow_tools=request.allow_tools,
         )
         server_info = await discovery.probe_server(request.target)
 
@@ -251,14 +257,57 @@ async def _event_stream(state: ScanState) -> AsyncGenerator[str, None]:
 # App factory
 # ──────────────────────────────────────────────────────────────────────────────
 
-def create_app() -> FastAPI:
+class OwnPagesOnly:
+    """
+    Refuse requests that another website makes through the user's browser.
+
+    With DNS rebinding, a site points its own name at 127.0.0.1 and its pages can
+    then read the answers. The browser still sends that name as Host, so only names
+    we know are served. An IP address is always fine: rebinding needs a name.
+    """
+
+    def __init__(self, app, names: Iterable[str] = ()):
+        self.app = app
+        self.names = {"localhost", *(name.lower() for name in names)}
+
+    def _is_ours(self, host: str) -> bool:
+        try:
+            name = urlsplit(f"//{host}").hostname or ""
+        except ValueError:
+            return False
+        if name in self.names:
+            return True
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            return False
+        return True
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            headers = Headers(scope=scope)
+            host = headers.get("host", "")
+            origin = headers.get("origin")
+            if not self._is_ours(host):
+                reply = PlainTextResponse(
+                    "Unknown host name. If it is yours, start the dashboard with --allow-host.", 403
+                )
+                return await reply(scope, receive, send)
+            if origin is not None and origin.partition("://")[2].lower() != host.lower():
+                return await PlainTextResponse("Request from another website.", 403)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+def create_app(allowed_hosts: Iterable[str] = ()) -> FastAPI:
     app = FastAPI(title="MCP Security Scanner", docs_url=None, redoc_url=None)
+    app.add_middleware(OwnPagesOnly, names=allowed_hosts)
 
     # ── Static UI ─────────────────────────────────────────────────────────────
 
     @app.get("/")
     async def index():
-        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(page.replace("{{version}}", __version__))
 
     # ── Frameworks list ───────────────────────────────────────────────────────
 

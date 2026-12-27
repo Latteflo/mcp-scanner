@@ -49,8 +49,10 @@ def connection_options(command):
                           "your own is passed on. Can be repeated"),
         click.option("--token", envvar="MCP_TOKEN", show_envvar=True,
                      help="Bearer token for servers that require a login"),
+        click.option("--allow-tool", "allow_tools", multiple=True, metavar="NAME",
+                     help="Call this tool to test it. Can be repeated. By default no tool is called"),
         click.option("--active", is_flag=True,
-                     help="Also call tools that may change something on the server"),
+                     help="Call every tool, also those that change or delete something"),
         click.option("--insecure", is_flag=True, help="Accept untrusted TLS certificates"),
         click.option("--plugin-dir", type=click.Path(file_okay=False, path_type=Path),
                      help="Also run the check plugins in this directory (runs their code)"),
@@ -88,7 +90,7 @@ def _parse_command(target, stdio, env):
     return command, variables
 
 
-async def _connect_and_analyze(target, command, env, token, active, insecure, plugin_dir):
+async def _connect_and_analyze(target, command, env, token, allow_tools, active, insecure, plugin_dir):
     """Discover and analyze a server. Exits with INCOMPLETE if it cannot connect."""
     extra_checks = []
     if plugin_dir:
@@ -97,7 +99,7 @@ async def _connect_and_analyze(target, command, env, token, active, insecure, pl
         extra_checks = plugins.as_checks()
 
     with console.status("[bold green]Discovering MCP server..."):
-        discovery = MCPDiscovery(verify_ssl=not insecure, token=token, active=active)
+        discovery = MCPDiscovery(verify_ssl=not insecure, token=token, active=active, allow_tools=allow_tools)
         if command:
             server = await discovery.probe_command(command, env)
         else:
@@ -117,6 +119,14 @@ async def _connect_and_analyze(target, command, env, token, active, insecure, pl
         console.print(f"  Protocol: {for_terminal(server.protocol_version)} ({server.transport})")
         console.print(f"  Tools: {len(server.tools)}")
         console.print(f"  Resources: {len(server.resources)}")
+        for name in allow_tools:
+            if name not in server.tools:
+                console.print(f"  [yellow]⚠ --allow-tool: there is no tool '{for_terminal(name)}'[/yellow]")
+        if server.tools and not active and not set(allow_tools) & set(server.tools):
+            console.print(
+                "  [yellow]No tool will be called, so flaws inside tools are not tested. "
+                "Use --allow-tool NAME, or --active on a test instance.[/yellow]"
+            )
     console.print()
 
     analyzer = SecurityAnalyzer(extra_checks)
@@ -130,17 +140,22 @@ async def _connect_and_analyze(target, command, env, token, active, insecure, pl
 
 
 def _print_untested(results) -> None:
-    """List the checks that reached no verdict, so that silence is not taken for safety."""
-    open_checks = [r for r in results if r.status in ("skipped", "error")]
-    console.print(
-        f"[bold]{len(results) - len(open_checks)} of {len(results)} checks reached a verdict[/bold]"
-    )
+    """List what was left untested, so that silence is not taken for safety."""
+    verdicts = sum(r.status in ("passed", "finding") for r in results)
+    console.print(f"[bold]{verdicts} of {len(results)} checks reached a verdict[/bold]")
+    marks = {
+        "error": "[red]failed [/red]",
+        "skipped": "[dim]skipped[/dim]",
+        "finding": "[yellow]partly [/yellow]",
+    }
     by_reason = {}
-    for result in open_checks:
-        by_reason.setdefault((result.status, result.reason), []).append(result.title)
+    for result in results:
+        if result.reason:
+            by_reason.setdefault((result.status, result.reason), []).append(result.title)
     for (status, reason), titles in by_reason.items():
-        mark = "[red]failed [/red]" if status == "error" else "[dim]skipped[/dim]"
-        console.print(f"  {mark} {for_terminal(', '.join(titles))}: [dim]{for_terminal(reason)}[/dim]")
+        console.print(
+            f"  {marks[status]} {for_terminal(', '.join(titles))}: [dim]{for_terminal(reason)}[/dim]"
+        )
 
 
 def _exit_code(vulnerabilities, results) -> int:
@@ -155,7 +170,7 @@ def _exit_code(vulnerabilities, results) -> int:
         return 2
     if "HIGH" in severities:
         return 1
-    return EXIT_INCOMPLETE if any(r.status == "error" for r in results) else 0
+    return EXIT_INCOMPLETE if any(r.failed for r in results) else 0
 
 
 def _run(work, verbose: bool) -> None:
@@ -178,7 +193,7 @@ def _run(work, verbose: bool) -> None:
               help="Path to a baseline scan JSON. Only new findings (not in the baseline) are reported.")
 @click.option("--save-baseline", default=None,
               help="Save current findings as a baseline JSON to this path for future diff scans.")
-def scan(target, stdio, env, token, active, insecure, plugin_dir, verbose, output, format, baseline, save_baseline):
+def scan(target, stdio, env, token, allow_tools, active, insecure, plugin_dir, verbose, output, format, baseline, save_baseline):
     """Scan an MCP server for security vulnerabilities.
 
     Exit codes: 0 no HIGH or CRITICAL findings, 1 HIGH, 2 CRITICAL,
@@ -193,7 +208,7 @@ def scan(target, stdio, env, token, active, insecure, plugin_dir, verbose, outpu
         console.print(f"[dim]Target: {for_terminal(display_command(command) if command else public_url(target))}[/dim]\n")
 
         server, analyzer = await _connect_and_analyze(
-            target, command, variables, token, active, insecure, plugin_dir)
+            target, command, variables, token, allow_tools, active, insecure, plugin_dir)
         vulnerabilities = analyzer.vulnerabilities
 
         # Save first: the baseline must hold everything, not only what is new.
@@ -244,7 +259,7 @@ def scan(target, stdio, env, token, active, insecure, plugin_dir, verbose, outpu
 @click.option("--format", "-f", type=click.Choice(["json", "terminal", "markdown"]), default="terminal")
 @click.option("--framework", "-fw", multiple=True, type=click.Choice(list(FRAMEWORK_NAMES)),
               help="Specific frameworks to assess (can be used multiple times)")
-def compliance(target, stdio, env, token, active, insecure, plugin_dir, verbose, output, format, framework):
+def compliance(target, stdio, env, token, allow_tools, active, insecure, plugin_dir, verbose, output, format, framework):
     """Run compliance assessment against security frameworks.
 
     Uses the same exit codes as scan.
@@ -261,7 +276,7 @@ def compliance(target, stdio, env, token, active, insecure, plugin_dir, verbose,
         console.print(f"[dim]Frameworks: {', '.join(framework) or 'all'}[/dim]\n")
 
         server, analyzer = await _connect_and_analyze(
-            target, command, variables, token, active, insecure, plugin_dir)
+            target, command, variables, token, allow_tools, active, insecure, plugin_dir)
         reporter = ComplianceReportGenerator(analyzer.results, framework)
         if format == "terminal":
             reporter.generate_terminal_report(server, analyzer.vulnerabilities)
@@ -315,11 +330,11 @@ def frameworks(framework: str):
     console.print("\n[bold cyan]📋 Compliance Frameworks[/bold cyan]\n")
     
     frameworks_data = {
-        "ISO27001": ("ISO/IEC 27001:2013", ISO27001_CONTROLS, "Information Security Management System"),
-        "NIST_CSF": ("NIST Cybersecurity Framework", NIST_CSF_CONTROLS, "Risk-based cybersecurity approach"),
+        "ISO27001": (FRAMEWORK_NAMES["ISO27001"], ISO27001_CONTROLS, "Information Security Management System"),
+        "NIST_CSF": (FRAMEWORK_NAMES["NIST_CSF"], NIST_CSF_CONTROLS, "Risk-based cybersecurity approach"),
         "NIST_800_53": ("NIST SP 800-53 Rev. 5", NIST_800_53_CONTROLS, "Security and privacy controls"),
         "MITRE_ATTCK": ("MITRE ATT&CK", MITRE_ATTCK_TECHNIQUES, "Adversarial tactics and techniques"),
-        "PCI_DSS": ("PCI DSS 3.2.1", PCI_DSS_CONTROLS, "Payment Card Industry security"),
+        "PCI_DSS": (FRAMEWORK_NAMES["PCI_DSS"], PCI_DSS_CONTROLS, "Payment Card Industry security"),
         "SOC2": ("SOC 2 Type II", SOC2_CONTROLS, "Service Organization Controls"),
     }
     
@@ -393,60 +408,70 @@ def checks():
     console.print(f"{len(CHECKS)} checks. Severity is the usual one; evidence can change it.")
 
 
+_SEVERITIES = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+
+
 def _apply_baseline(vulnerabilities, baseline_path: str, console) -> list:
     """
-    Filter out vulnerabilities that already appear in a previous scan baseline.
+    Leave out the findings that a previous scan already recorded.
 
-    A finding is considered "known" when its vulnerability ID matches an ID
-    recorded in the baseline.  We match on ID only (not on affected component
-    or evidence) because the same class of issue on the same server is the same
-    problem — even if its exact description changed slightly between scans.
+    A finding is known when the baseline has the same ID, at the same or a higher
+    severity, for every place the finding names. So a second vulnerable tool, or a
+    known problem that got worse, is reported.
 
-    This lets teams say "we know about MCP-AUTH-001, only alert on new issues"
-    without suppressing every future instance of every finding type globally.
+    A plain list of IDs is also accepted. It ignores those IDs everywhere.
     """
     import json as _json
     try:
         with open(baseline_path) as f:
-            baseline_data = _json.load(f)
+            baseline = _json.load(f)
 
-        # Support two baseline formats:
-        #  1. A list of vulnerability ID strings (minimal format)
-        #  2. A dict with a "vulnerability_ids" key (produced by --save-baseline)
-        if isinstance(baseline_data, list):
-            known_ids = set(baseline_data)
+        ignored, known = set(), {}
+        if isinstance(baseline, list):
+            ignored = set(baseline)
+        elif "findings" not in baseline:
+            console.print(
+                "[yellow]⚠ This baseline is from an older version, which did not record the "
+                "tools. It is not used; make a new one with --save-baseline.[/yellow]\n"
+            )
+            return vulnerabilities
         else:
-            known_ids = set(baseline_data.get("vulnerability_ids", []))
+            for entry in baseline["findings"]:
+                rank = _SEVERITIES.index(entry["severity"])
+                for place in entry["places"]:
+                    key = (entry["id"], place)
+                    known[key] = max(rank, known.get(key, 0))
 
-        before = len(vulnerabilities)
-        new_vulns = [v for v in vulnerabilities if v.id not in known_ids]
-        suppressed = before - len(new_vulns)
+        def is_known(vuln) -> bool:
+            rank = _SEVERITIES.index(vuln.severity.value)
+            return vuln.id in ignored or all(
+                known.get((vuln.id, place), -1) >= rank for place in vuln.places
+            )
 
-        if suppressed:
+        new_vulns = [v for v in vulnerabilities if not is_known(v)]
+        if suppressed := len(vulnerabilities) - len(new_vulns):
             console.print(
                 f"[dim]Baseline: suppressed {suppressed} known finding(s), "
                 f"{len(new_vulns)} new finding(s) remain.[/dim]\n"
             )
         else:
             console.print("[dim]Baseline: no previously known findings to suppress.[/dim]\n")
-
         return new_vulns
 
     except FileNotFoundError:
-        console.print(f"[yellow]⚠ Baseline file not found: {baseline_path}[/yellow]")
+        console.print(f"[yellow]⚠ Baseline file not found: {for_terminal(baseline_path)}[/yellow]")
         return vulnerabilities
     except Exception as e:
-        console.print(f"[yellow]⚠ Could not load baseline: {e}[/yellow]")
+        console.print(f"[yellow]⚠ Could not load baseline: {for_terminal(e)}[/yellow]")
         return vulnerabilities
 
 
 def _save_baseline(vulnerabilities, target: str, output_path: str, console):
     """
-    Persist current vulnerability IDs as a baseline for future diff scans.
+    Record the current findings as a baseline for future scans.
 
-    The baseline file records only IDs — not full vulnerability details — so it
-    remains stable across scanner version upgrades that might change description
-    wording or evidence formatting.
+    Only what identifies a finding is stored, not its wording, so that a baseline
+    survives scanner updates.
     """
     import json as _json
     from datetime import datetime
@@ -454,21 +479,25 @@ def _save_baseline(vulnerabilities, target: str, output_path: str, console):
         baseline = {
             "created_at": datetime.now().isoformat(),
             "target": target,
-            "vulnerability_ids": sorted({v.id for v in vulnerabilities}),
-            "total_findings": len(vulnerabilities),
+            "findings": [
+                {"id": v.id, "severity": v.severity.value, "places": sorted(v.places)}
+                for v in sorted(vulnerabilities, key=lambda v: (v.id, sorted(v.places)))
+            ],
         }
         with open(output_path, "w") as f:
             _json.dump(baseline, f, indent=2)
-        console.print(f"[green]✓[/green] Baseline saved to: {output_path}")
+        console.print(f"[green]✓[/green] Baseline saved to: {for_terminal(output_path)}")
     except Exception as e:
-        console.print(f"[yellow]⚠ Could not save baseline: {e}[/yellow]")
+        console.print(f"[yellow]⚠ Could not save baseline: {for_terminal(e)}[/yellow]")
 
 
 @cli.command()
 @click.option("--host", default="127.0.0.1", show_default=True, help="Bind host")
 @click.option("--port", default=8080, show_default=True, help="Bind port")
+@click.option("--allow-host", "allow_hosts", multiple=True, metavar="NAME",
+              help="Also answer to this host name, for use behind a proxy. Can be repeated")
 @click.option("--no-browser", is_flag=True, default=False, help="Do not auto-open browser on start")
-def serve(host: str, port: int, no_browser: bool):
+def serve(host: str, port: int, allow_hosts: tuple, no_browser: bool):
     """Launch the web dashboard UI.
 
     Opens a browser-based interface where any user can enter a target URL,
@@ -484,7 +513,7 @@ def serve(host: str, port: int, no_browser: bool):
     import uvicorn
     from web.app import create_app
 
-    app = create_app()
+    app = create_app([host, *allow_hosts])
 
     url = f"http://{host}:{port}"
     console.print("\n[bold cyan]MCP Security Scanner — Web Dashboard[/bold cyan]")

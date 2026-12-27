@@ -3,6 +3,7 @@ Report Generation Module
 Creates reports in various formats
 """
 
+import hashlib
 import json
 import sys
 from html import escape
@@ -215,6 +216,13 @@ class ReportGenerator:
                         }
                     }
                 ],
+                # All findings share one location, so without this GitHub could take
+                # two vulnerable tools for one alert.
+                "partialFingerprints": {
+                    "primaryLocationLineHash": hashlib.sha256(
+                        "\n".join([vuln.id, *sorted(vuln.places)]).encode()
+                    ).hexdigest()[:16] + ":1"
+                },
                 "properties": {
                     "severity": vuln.severity.value,
                     "category": vuln.category,
@@ -249,7 +257,7 @@ class ReportGenerator:
                                     "message": {"text": f"{c['title']}: {c['reason']}"},
                                 }
                                 for c in report.checks
-                                if c["status"] in ("skipped", "error")
+                                if c["reason"]
                             ],
                             "commandLine": f"mcp-scanner scan --target {server_info.url}",
                             "startTimeUtc": report.started_at.isoformat(),

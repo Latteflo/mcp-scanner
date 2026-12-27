@@ -9,6 +9,11 @@ See the [README](../README.md) for installation, options and exit codes.
 mcp-scanner scan --target http://example.com:3000
 ```
 
+This calls no tools. To test inside a tool, name it:
+```bash
+mcp-scanner scan --target http://example.com:3000 --allow-tool search_docs
+```
+
 ### Generate Different Report Formats
 
 **Terminal Output (default):**
@@ -80,7 +85,8 @@ The line below the message says why. Common cases:
 - no MCP server at this address: add the path of the endpoint, such as `/mcp`
 
 ### Many checks are skipped
-- "needs --active": the check would call tools that may change something. Use `--active` on a test instance
+- "needs --allow-tool or --active": the check has to call tools. Name the ones that are safe to call with `--allow-tool`, or use `--active` on a test instance
+- "inconclusive": the tool was called, but its replies neither show a flaw nor rule one out, for example because the server hides its errors. Test it by hand
 - a login is needed: pass `--token` or set `MCP_TOKEN`
 
 ### "Permission denied"

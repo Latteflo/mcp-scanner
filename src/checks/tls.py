@@ -16,6 +16,7 @@ TLS-specific to report there.
 """
 
 import asyncio
+import re
 import ssl
 import socket
 import sys
@@ -127,6 +128,7 @@ async def check_tls(server: MCPServer) -> list[Vulnerability]:
                 f"Negotiated protocol: {protocol}",
             ],
             affected_component="TLS Configuration",
+            affected=[protocol],
             cwe_id="CWE-326",
             cvss_score=7.4,
         ))
@@ -181,6 +183,7 @@ async def check_tls(server: MCPServer) -> list[Vulnerability]:
             ),
             evidence=[f"Server: {server.url}"] + cert_issues,
             affected_component="TLS Certificate",
+            affected=[re.split(r" \d| \(|:", issue)[0] for issue in cert_issues],
             cwe_id="CWE-295",
             cvss_score=7.4,
         ))

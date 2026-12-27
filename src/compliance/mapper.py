@@ -35,12 +35,12 @@ class ComplianceMapper:
             # Missing Authentication (MCP-AUTH-001)
             "MCP-AUTH-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.2.1"],
-                    ISO27001_CONTROLS["A.9.4.2"],
+                    ISO27001_CONTROLS["A.5.16"],
+                    ISO27001_CONTROLS["A.8.5"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.AC-1"],
-                    NIST_CSF_CONTROLS["PR.AC-7"],
+                    NIST_CSF_CONTROLS["PR.AA-01"],
+                    NIST_CSF_CONTROLS["PR.AA-03"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["IA-2"],
@@ -50,7 +50,7 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1078"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["8.2"],
+                    PCI_DSS_CONTROLS["8.3.1"],
                 ],
                 ComplianceFramework.SOC2: [
                     SOC2_CONTROLS["CC6.1"],
@@ -60,12 +60,12 @@ class ComplianceMapper:
             # Unencrypted Connection (MCP-CRYPTO-001)
             "MCP-CRYPTO-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.10.1.1"],
-                    ISO27001_CONTROLS["A.13.1.1"],
-                    ISO27001_CONTROLS["A.13.2.1"],
+                    ISO27001_CONTROLS["A.8.24"],
+                    ISO27001_CONTROLS["A.8.20"],
+                    ISO27001_CONTROLS["A.5.14"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-2"],
+                    NIST_CSF_CONTROLS["PR.DS-02"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-8"],
@@ -76,17 +76,17 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1557"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["4.1"],
+                    PCI_DSS_CONTROLS["4.2.1"],
                 ],
                 ComplianceFramework.SOC2: [
-                    SOC2_CONTROLS["CC6.6"],
+                    SOC2_CONTROLS["CC6.7"],
                 ],
             },
             
             # Dangerous Tools Exposed (MCP-AUTHZ-001)
             "MCP-AUTHZ-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],
+                    ISO27001_CONTROLS["A.8.3"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-3"],
@@ -100,7 +100,7 @@ class ComplianceMapper:
             # CORS Misconfiguration (MCP-CORS-001, MCP-CORS-002, MCP-CORS-003)
             "MCP-CORS-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.9"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-3"],
@@ -111,7 +111,7 @@ class ComplianceMapper:
             },
             "MCP-CORS-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.9"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-3"],
@@ -122,7 +122,7 @@ class ComplianceMapper:
             },
             "MCP-CORS-003": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.9"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-3"],
@@ -135,11 +135,11 @@ class ComplianceMapper:
             # No Rate Limiting (MCP-RATE-001, MCP-RATE-002)
             "MCP-RATE-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.12.2.1"],
-                    ISO27001_CONTROLS["A.17.2.1"],
+                    ISO27001_CONTROLS["A.8.6"],
+                    ISO27001_CONTROLS["A.8.14"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["DE.AE-5"],
+                    NIST_CSF_CONTROLS["PR.IR-04"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-5"],
@@ -153,7 +153,7 @@ class ComplianceMapper:
             },
             "MCP-RATE-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.12.2.1"],
+                    ISO27001_CONTROLS["A.8.6"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-5"],
@@ -163,8 +163,8 @@ class ComplianceMapper:
             # SQL Injection (MCP-INJ-001, MCP-INJ-002)
             "MCP-INJ-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],
-                    ISO27001_CONTROLS["A.12.6.1"],
+                    ISO27001_CONTROLS["A.8.28"],
+                    ISO27001_CONTROLS["A.8.8"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],
@@ -173,25 +173,25 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1190"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
             "MCP-INJ-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
             
             # Command Injection (MCP-INJ-003, MCP-INJ-004)
             "MCP-INJ-003": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],
@@ -201,12 +201,12 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1059"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
             "MCP-INJ-004": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],
@@ -216,7 +216,7 @@ class ComplianceMapper:
             # Path Traversal (MCP-INJ-005, MCP-INJ-006)
             "MCP-INJ-005": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],
+                    ISO27001_CONTROLS["A.8.3"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-6"],
@@ -226,12 +226,12 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1083"],
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
             "MCP-INJ-006": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],
+                    ISO27001_CONTROLS["A.8.3"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-6"],
@@ -241,10 +241,10 @@ class ComplianceMapper:
             # Default Port Configuration (MCP-CONFIG-001)
             "MCP-CONFIG-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.13.1.1"],
+                    ISO27001_CONTROLS["A.8.20"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],
+                    NIST_CSF_CONTROLS["PR.PS-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["CM-7"],
@@ -254,7 +254,7 @@ class ComplianceMapper:
             # Version Information Disclosure (MCP-INFO-001)
             "MCP-INFO-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],
+                    ISO27001_CONTROLS["A.8.9"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["CM-7"],
@@ -268,11 +268,11 @@ class ComplianceMapper:
             # the description field is an untrusted string that reaches the model.
             "MCP-AI-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.25"],
+                    ISO27001_CONTROLS["A.8.27"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-5"],   # Protections against data leaks
+                    NIST_CSF_CONTROLS["PR.DS-10"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -286,10 +286,10 @@ class ComplianceMapper:
             # Over-Permissive Tool Input Schema (MCP-AI-002)
             "MCP-AI-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
+                    ISO27001_CONTROLS["A.8.25"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
+                    NIST_CSF_CONTROLS["PR.PS-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -299,12 +299,12 @@ class ComplianceMapper:
             # Indirect Prompt Injection Risk (MCP-AI-003)
             "MCP-AI-003": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.13.1.1"],  # Network controls
+                    ISO27001_CONTROLS["A.8.25"],
+                    ISO27001_CONTROLS["A.8.20"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-5"],   # Protections against data leaks
-                    NIST_CSF_CONTROLS["DE.CM-1"],   # Network monitoring
+                    NIST_CSF_CONTROLS["PR.DS-10"],
+                    NIST_CSF_CONTROLS["DE.CM-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -318,11 +318,11 @@ class ComplianceMapper:
             # System Prompt Leakage (MCP-AI-004)
             "MCP-AI-004": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.25"],
+                    ISO27001_CONTROLS["A.8.27"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-5"],   # Protections against data leaks
+                    NIST_CSF_CONTROLS["PR.DS-10"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-3"],   # Malicious code protection
@@ -339,12 +339,12 @@ class ComplianceMapper:
             # SSRF (MCP-SSRF-001)
             "MCP-SSRF-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.13.1.1"],  # Network controls
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.20"],
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.AC-1"],   # Identity and credential management
-                    NIST_CSF_CONTROLS["DE.CM-1"],   # Network monitoring
+                    NIST_CSF_CONTROLS["PR.AA-01"],
+                    NIST_CSF_CONTROLS["DE.CM-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-8"],   # Transmission confidentiality and integrity
@@ -354,40 +354,40 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1190"],  # Exploit public-facing application
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
 
             # Weak TLS Protocol (MCP-TLS-001)
             "MCP-TLS-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.10.1.1"],  # Cryptographic controls policy
-                    ISO27001_CONTROLS["A.13.1.1"],  # Network controls
+                    ISO27001_CONTROLS["A.8.24"],
+                    ISO27001_CONTROLS["A.8.20"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-2"],   # Data-in-transit protection
+                    NIST_CSF_CONTROLS["PR.DS-02"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-8"],   # Transmission confidentiality
                     NIST_800_53_CONTROLS["SC-13"],  # Cryptographic protection
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["4.1"],
+                    PCI_DSS_CONTROLS["4.2.1"],
                 ],
                 ComplianceFramework.SOC2: [
-                    SOC2_CONTROLS["CC6.6"],
+                    SOC2_CONTROLS["CC6.7"],
                 ],
             },
 
             # JWT Authentication Weakness (MCP-JWT-001)
             "MCP-JWT-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.2"],   # Secure log-on procedures
-                    ISO27001_CONTROLS["A.10.1.1"],  # Cryptographic controls policy
+                    ISO27001_CONTROLS["A.8.5"],
+                    ISO27001_CONTROLS["A.8.24"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.AC-1"],   # Identity and credential management
-                    NIST_CSF_CONTROLS["PR.AC-7"],   # User authentication
+                    NIST_CSF_CONTROLS["PR.AA-01"],
+                    NIST_CSF_CONTROLS["PR.AA-03"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["IA-2"],   # Identification and authentication
@@ -397,7 +397,7 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1078"],  # Valid accounts
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["8.2"],
+                    PCI_DSS_CONTROLS["8.3.1"],
                 ],
                 ComplianceFramework.SOC2: [
                     SOC2_CONTROLS["CC6.1"],
@@ -407,12 +407,12 @@ class ComplianceMapper:
             # Dangerous MCP Capabilities (MCP-CAP-001)
             "MCP-CAP-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],   # Information access restriction
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
+                    ISO27001_CONTROLS["A.8.3"],
+                    ISO27001_CONTROLS["A.8.25"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
-                    NIST_CSF_CONTROLS["PR.AC-1"],   # Identity and credential management
+                    NIST_CSF_CONTROLS["PR.PS-01"],
+                    NIST_CSF_CONTROLS["PR.AA-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["CM-7"],   # Least functionality
@@ -426,11 +426,11 @@ class ComplianceMapper:
             # Unbounded Tool Output (MCP-DOS-001)
             "MCP-DOS-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.12.2.1"],  # Controls against malware
-                    ISO27001_CONTROLS["A.17.2.1"],  # Availability of information processing
+                    ISO27001_CONTROLS["A.8.6"],
+                    ISO27001_CONTROLS["A.8.14"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["DE.AE-5"],   # Incident alert thresholds
+                    NIST_CSF_CONTROLS["PR.IR-04"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-5"],   # Denial of service protection
@@ -447,8 +447,7 @@ class ComplianceMapper:
             # XXE Injection (MCP-INJ-007)
             "MCP-INJ-007": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -458,18 +457,18 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1190"],  # Exploit public-facing application
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
 
             # ReDoS (MCP-DOS-002)
             "MCP-DOS-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.12.2.1"],  # Controls against malware
-                    ISO27001_CONTROLS["A.17.2.1"],  # Availability
+                    ISO27001_CONTROLS["A.8.6"],
+                    ISO27001_CONTROLS["A.8.14"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["DE.AE-5"],   # Incident alert thresholds
+                    NIST_CSF_CONTROLS["PR.IR-04"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-5"],   # Denial of service protection
@@ -483,12 +482,12 @@ class ComplianceMapper:
             # OAuth Scope (MCP-OAUTH-001)
             "MCP-OAUTH-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],   # Information access restriction
-                    ISO27001_CONTROLS["A.9.2.1"],   # User registration
+                    ISO27001_CONTROLS["A.8.3"],
+                    ISO27001_CONTROLS["A.5.16"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.AC-1"],   # Identity and credential management
-                    NIST_CSF_CONTROLS["PR.AC-7"],   # User authentication
+                    NIST_CSF_CONTROLS["PR.AA-01"],
+                    NIST_CSF_CONTROLS["PR.AA-03"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-3"],   # Access enforcement
@@ -498,7 +497,7 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1078"],  # Valid accounts
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["8.2"],
+                    PCI_DSS_CONTROLS["8.3.1"],
                 ],
                 ComplianceFramework.SOC2: [
                     SOC2_CONTROLS["CC6.1"],
@@ -508,11 +507,11 @@ class ComplianceMapper:
             # Protocol Version Not Enforced (MCP-PROTO-001)
             "MCP-PROTO-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.25"],
+                    ISO27001_CONTROLS["A.8.27"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
+                    NIST_CSF_CONTROLS["PR.PS-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -523,8 +522,8 @@ class ComplianceMapper:
             # Resource URI Path Traversal (MCP-RES-001)
             "MCP-RES-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.9.4.1"],   # Information access restriction
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
+                    ISO27001_CONTROLS["A.8.3"],
+                    ISO27001_CONTROLS["A.8.28"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-6"],   # Least privilege
@@ -534,19 +533,19 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1083"],  # File and directory discovery
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
 
             # Confused Deputy / Tool Chaining (MCP-AI-005)
             "MCP-AI-005": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.9.4.1"],   # Information access restriction
+                    ISO27001_CONTROLS["A.8.25"],
+                    ISO27001_CONTROLS["A.8.3"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-5"],   # Protections against data leaks
-                    NIST_CSF_CONTROLS["DE.CM-1"],   # Network monitoring
+                    NIST_CSF_CONTROLS["PR.DS-10"],
+                    NIST_CSF_CONTROLS["DE.CM-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["AC-6"],   # Least privilege
@@ -563,29 +562,29 @@ class ComplianceMapper:
             # Missing Security Headers (MCP-HDR-001)
             "MCP-HDR-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
-                    ISO27001_CONTROLS["A.13.1.1"],  # Network controls
+                    ISO27001_CONTROLS["A.8.9"],
+                    ISO27001_CONTROLS["A.8.20"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
+                    NIST_CSF_CONTROLS["PR.PS-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-8"],   # Transmission confidentiality
                     NIST_800_53_CONTROLS["CM-7"],   # Least functionality
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
             },
 
             # Verbose Error Disclosure (MCP-ERR-001)
             "MCP-ERR-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.5"],  # Secure system engineering
-                    ISO27001_CONTROLS["A.12.6.1"],  # Management of technical vulnerabilities
+                    ISO27001_CONTROLS["A.8.9"],
+                    ISO27001_CONTROLS["A.8.8"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
+                    NIST_CSF_CONTROLS["PR.PS-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SI-10"],  # Information input validation
@@ -599,12 +598,12 @@ class ComplianceMapper:
             # Debug Endpoint Exposure (MCP-DEBUG-001)
             "MCP-DEBUG-001": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.14.2.1"],  # Secure development policy
-                    ISO27001_CONTROLS["A.9.4.1"],   # Information access restriction
+                    ISO27001_CONTROLS["A.8.9"],
+                    ISO27001_CONTROLS["A.8.3"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.IP-1"],   # Baseline configuration
-                    NIST_CSF_CONTROLS["PR.AC-1"],   # Identity and credential management
+                    NIST_CSF_CONTROLS["PR.PS-01"],
+                    NIST_CSF_CONTROLS["PR.AA-01"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["CM-7"],   # Least functionality
@@ -614,7 +613,7 @@ class ComplianceMapper:
                     MITRE_ATTCK_TECHNIQUES["T1083"],  # File and directory discovery
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["6.5.1"],
+                    PCI_DSS_CONTROLS["6.2.4"],
                 ],
                 ComplianceFramework.SOC2: [
                     SOC2_CONTROLS["CC6.1"],
@@ -624,18 +623,18 @@ class ComplianceMapper:
             # TLS Certificate Issues (MCP-TLS-002)
             "MCP-TLS-002": {
                 ComplianceFramework.ISO27001: [
-                    ISO27001_CONTROLS["A.10.1.2"],  # Key management
-                    ISO27001_CONTROLS["A.13.2.1"],  # Information transfer policies
+                    ISO27001_CONTROLS["A.8.24"],
+                    ISO27001_CONTROLS["A.5.14"],
                 ],
                 ComplianceFramework.NIST_CSF: [
-                    NIST_CSF_CONTROLS["PR.DS-2"],   # Data-in-transit protection
+                    NIST_CSF_CONTROLS["PR.DS-02"],
                 ],
                 ComplianceFramework.NIST_800_53: [
                     NIST_800_53_CONTROLS["SC-13"],  # Cryptographic protection
                     NIST_800_53_CONTROLS["IA-2"],   # Identification and authentication
                 ],
                 ComplianceFramework.PCI_DSS: [
-                    PCI_DSS_CONTROLS["4.1"],
+                    PCI_DSS_CONTROLS["4.2.1"],
                 ],
             },
         }
@@ -768,11 +767,11 @@ class ComplianceMapper:
     def _get_framework_name(self, framework: ComplianceFramework) -> str:
         """Get human-readable framework name"""
         names = {
-            ComplianceFramework.ISO27001: "ISO/IEC 27001:2013",
-            ComplianceFramework.NIST_CSF: "NIST Cybersecurity Framework",
+            ComplianceFramework.ISO27001: "ISO/IEC 27001:2022",
+            ComplianceFramework.NIST_CSF: "NIST Cybersecurity Framework 2.0",
             ComplianceFramework.NIST_800_53: "NIST SP 800-53 Rev. 5",
             ComplianceFramework.MITRE_ATTCK: "MITRE ATT&CK Framework",
-            ComplianceFramework.PCI_DSS: "PCI DSS 3.2.1",
+            ComplianceFramework.PCI_DSS: "PCI DSS 4.0.1",
             ComplianceFramework.SOC2: "SOC 2 Type II",
             ComplianceFramework.GDPR: "GDPR",
             ComplianceFramework.HIPAA: "HIPAA",

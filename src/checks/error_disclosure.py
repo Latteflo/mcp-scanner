@@ -106,9 +106,8 @@ async def check_error_disclosure(server: MCPServer) -> Optional[Vulnerability]:
                 continue
 
             if hits:
-                found_patterns = hits
-                triggering_payload = payload
-                break
+                found_patterns += [hit for hit in dict.fromkeys(hits) if hit not in found_patterns]
+                triggering_payload = triggering_payload or payload
 
         except (ConnectionError, TimeoutError) as e:
             logger.debug(f"Error sending bad payload to {server.url}: {e}")
@@ -146,6 +145,7 @@ async def check_error_disclosure(server: MCPServer) -> Optional[Vulnerability]:
             f"Triggered by payload: {triggering_payload}",
         ],
         affected_component="Error Handling",
+        affected=found_patterns,
         cwe_id="CWE-209",
         cvss_score=5.3,
     )

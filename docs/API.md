@@ -37,7 +37,7 @@ Discovers and fingerprints MCP servers.
 ```python
 from mcp_scanner.scanner import MCPDiscovery
 
-discovery = MCPDiscovery(token=None, active=False, verify_ssl=True)
+discovery = MCPDiscovery(token=None, allow_tools=["search_docs"], active=False, verify_ssl=True)
 server = await discovery.probe_server("http://localhost:3000")
 if server is None:
     print(discovery.error)

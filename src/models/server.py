@@ -31,7 +31,10 @@ class MCPServer(BaseModel):
     # How to talk to it
     verify_ssl: bool = Field(default=True, description="Verify TLS certificates")
     active_probing: bool = Field(
-        default=False, description="Allow calls to tools that may change something"
+        default=False, description="Every tool may be called"
+    )
+    allowed_tools: List[str] = Field(
+        default_factory=list, description="Tools that may be called even if the scan is not active"
     )
     transport: str = Field(default="streamable-http", description="streamable-http, sse or stdio")
     protocol_version: Optional[str] = Field(default=None, description="Negotiated MCP version")

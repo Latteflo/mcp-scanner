@@ -40,7 +40,7 @@ async def connect():
     """Start servers, and stop them when the test ends."""
     started = []
 
-    async def start(*names, env=None, active=False):
+    async def start(*names, env=None, active=True):
         discovery = MCPDiscovery(active=active)
         server = await discovery.probe_command(habits(*names), env)
         assert server, discovery.error
@@ -77,10 +77,10 @@ def test_scan_of_an_sdk_server(tmp_path):
     assert not [c for c in checks.values() if c["status"] == "error"]
 
 
-def test_tools_that_change_something_need_active():
+def test_tools_need_permission():
     result = run("scan", "--stdio", shlex.join(SDK_SERVER))
     assert "MCP-INJ-003" not in result.output
-    assert "needs --active" in result.output
+    assert "needs --allow-tool" in result.output
 
 
 @pytest.mark.parametrize("options", [
@@ -159,7 +159,7 @@ async def test_silence_after_malformed_input_is_not_a_failure(connect):
 @pytest.mark.parametrize("habit", ["polite", "hangs"])
 async def test_nothing_keeps_running_afterwards(tmp_path, habit):
     pids = tmp_path / "pids"
-    server = await MCPDiscovery().probe_command(habits("child", habit), {"PID_FILE": str(pids)})
+    server = await MCPDiscovery(active=True).probe_command(habits("child", habit), {"PID_FILE": str(pids)})
     if habit == "hangs":
         with pytest.raises(TimeoutError):
             await mcp_post(server, call("search", q="'"), timeout=0.5)

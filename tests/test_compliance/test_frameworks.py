@@ -28,14 +28,14 @@ def test_framework_enum():
 def test_framework_control_dataclass():
     """Test FrameworkControl dataclass"""
     control = FrameworkControl(
-        id="A.9.2.1",
+        id="A.5.16",
         name="Test Control",
         description="Test description",
         framework=ComplianceFramework.ISO27001,
         category="Access Control"
     )
     
-    assert control.id == "A.9.2.1"
+    assert control.id == "A.5.16"
     assert control.framework == ComplianceFramework.ISO27001
     assert control.category == "Access Control"
 
@@ -43,20 +43,20 @@ def test_framework_control_dataclass():
 def test_iso27001_controls():
     """Test ISO 27001 controls are defined"""
     assert len(ISO27001_CONTROLS) > 0
-    assert "A.9.2.1" in ISO27001_CONTROLS
-    assert "A.10.1.1" in ISO27001_CONTROLS
+    assert "A.5.16" in ISO27001_CONTROLS
+    assert "A.8.24" in ISO27001_CONTROLS
     
-    control = ISO27001_CONTROLS["A.9.2.1"]
+    control = ISO27001_CONTROLS["A.5.16"]
     assert control.framework == ComplianceFramework.ISO27001
-    assert "User Registration" in control.name
+    assert "Identity Management" in control.name
 
 
 def test_nist_csf_controls():
     """Test NIST CSF controls are defined"""
     assert len(NIST_CSF_CONTROLS) > 0
-    assert "PR.AC-1" in NIST_CSF_CONTROLS
+    assert "PR.AA-01" in NIST_CSF_CONTROLS
     
-    control = NIST_CSF_CONTROLS["PR.AC-1"]
+    control = NIST_CSF_CONTROLS["PR.AA-01"]
     assert control.framework == ComplianceFramework.NIST_CSF
 
 
@@ -79,11 +79,11 @@ def test_mitre_attck_techniques():
 
 def test_control_to_dict():
     """Test control conversion to dict"""
-    control = ISO27001_CONTROLS["A.9.2.1"]
+    control = ISO27001_CONTROLS["A.5.16"]
     control_dict = control.to_dict()
     
     assert isinstance(control_dict, dict)
-    assert control_dict['id'] == "A.9.2.1"
+    assert control_dict['id'] == "A.5.16"
     assert control_dict['framework'] == "ISO27001"
     assert 'name' in control_dict
     assert 'description' in control_dict

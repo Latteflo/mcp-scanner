@@ -208,6 +208,7 @@ async def check_tool_poisoning(server: MCPServer) -> Optional[Vulnerability]:
         ),
         evidence=evidence,
         affected_component="Tool Metadata",
+        affected=[f"{p['tool']}: {p['category']}" for p in confirmed_poison],
         cwe_id="CWE-77",   # Improper Neutralisation of Special Elements in a Command
         cvss_score=9.1 if is_critical else 7.5,
     )
@@ -297,6 +298,7 @@ async def check_overpermissive_schema(server: MCPServer) -> Optional[Vulnerabili
         ),
         evidence=evidence,
         affected_component="Tool Input Validation",
+        affected=no_schema + [f"{i['tool']}.{i['param']}" for i in unconstrained_high_risk],
         cwe_id="CWE-20",   # Improper Input Validation
         cvss_score=5.3,
     )
@@ -395,6 +397,7 @@ async def check_indirect_injection_risk(server: MCPServer) -> Optional[Vulnerabi
         ),
         evidence=evidence,
         affected_component="Tool External Content Handling",
+        affected=[f"{i['tool']}.{i['param']}" for i in url_risk + file_risk],
         cwe_id="CWE-74",   # Improper Neutralisation of Special Elements in Output
         cvss_score=7.5 if url_risk else 5.5,
     )
