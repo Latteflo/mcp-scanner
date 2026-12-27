@@ -10,7 +10,7 @@ All HTTP calls are mocked — tests are fast and need no running server.
 
 import json
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from src.models import MCPServer
 
@@ -37,6 +37,7 @@ def make_server(
         resources=resources or [],
         has_authentication=has_authentication,
         has_encryption=has_encryption,
+        active_probing=True,
     )
 
 
@@ -55,7 +56,7 @@ async def test_ssrf_confirmed_by_aws_metadata():
         tool_schemas={"fetch_url": {"properties": {"url": {"type": "string"}}}},
     )
     mock_response = (200, "ami-id\ninstance-id\nami-launch-index", {})
-    with patch("src.checks.ssrf.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_ssrf(server)
     assert vuln is not None
     assert vuln.id == "MCP-SSRF-001"
@@ -67,7 +68,7 @@ async def test_ssrf_likely_by_connection_refused_message():
     """Error message revealing internal IP attempt → HIGH SSRF risk."""
     server = make_server(tools=["fetch_url"])
     mock_response = (500, "connection refused to 169.254.169.254 timed out", {})
-    with patch("src.checks.ssrf.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_ssrf(server)
     assert vuln is not None
     assert vuln.id == "MCP-SSRF-001"
@@ -79,7 +80,7 @@ async def test_ssrf_clean_response_returns_none():
     """Tool returning normal content → no finding."""
     server = make_server(tools=["fetch_url"])
     mock_response = (200, '{"status": "ok", "data": "hello world"}', {})
-    with patch("src.checks.ssrf.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.ssrf.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_ssrf(server)
     assert vuln is None
 
@@ -88,7 +89,7 @@ async def test_ssrf_clean_response_returns_none():
 async def test_ssrf_no_url_tools_skips():
     """Server with no URL-accepting tools → no probes sent."""
     server = make_server(tools=["list_users", "get_status"])
-    with patch("src.checks.ssrf.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.ssrf.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_ssrf(server)
     assert vuln is None
     mock_post.assert_not_called()
@@ -248,7 +249,7 @@ async def test_error_disclosure_python_traceback():
     server = make_server()
     tb = 'Traceback (most recent call last):\n  File "/var/www/app/server.py", line 42'
     mock_response = (500, tb, {})
-    with patch("src.checks.error_disclosure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.error_disclosure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_error_disclosure(server)
     assert vuln is not None
     assert vuln.id == "MCP-ERR-001"
@@ -260,7 +261,7 @@ async def test_error_disclosure_db_connection_string():
     """Database connection string in error → MEDIUM finding."""
     server = make_server()
     mock_response = (500, "Error: postgresql://admin:password@db:5432/prod", {})
-    with patch("src.checks.error_disclosure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.error_disclosure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_error_disclosure(server)
     assert vuln is not None
     assert vuln.id == "MCP-ERR-001"
@@ -271,7 +272,7 @@ async def test_error_disclosure_clean_response_returns_none():
     """Generic error message with no internal details → no finding."""
     server = make_server()
     mock_response = (400, '{"error": "Bad request"}', {})
-    with patch("src.checks.error_disclosure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.error_disclosure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_error_disclosure(server)
     assert vuln is None
 
@@ -339,7 +340,7 @@ async def test_jwt_alg_none_bypass():
 
     call_count = 0
 
-    async def fake_post(url, data, timeout=5.0, headers=None):
+    async def fake_post(server, payload, timeout=5.0, headers=None, **options):
         nonlocal call_count
         call_count += 1
         if call_count == 1:
@@ -350,7 +351,7 @@ async def test_jwt_alg_none_bypass():
             return (200, '{"jsonrpc":"2.0","result":{"tools":[]}}', {})
         return (401, "", {})
 
-    with patch("src.checks.jwt_auth.http_post", new=AsyncMock(side_effect=fake_post)):
+    with patch("src.checks.jwt_auth.mcp_post", new=AsyncMock(side_effect=fake_post)):
         vuln = await check_jwt_auth(server)
     assert vuln is not None
     assert vuln.id == "MCP-JWT-001"
@@ -362,7 +363,7 @@ async def test_jwt_no_bearer_auth_skips():
     """Server returns 200 without auth → JWT check skipped (no Bearer detected)."""
     server = make_server()
     mock_response = (200, '{"result": {"tools": []}}', {})
-    with patch("src.checks.jwt_auth.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.jwt_auth.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_jwt_auth(server)
     assert vuln is None
 
@@ -372,12 +373,12 @@ async def test_jwt_all_tokens_rejected_returns_none():
     """Server rejects all crafted tokens → no finding."""
     server = make_server()
 
-    async def fake_post(url, data, timeout=5.0, headers=None):
+    async def fake_post(server, payload, timeout=5.0, headers=None, **options):
         if not headers or "Authorization" not in headers:
             return (401, "", {"WWW-Authenticate": 'Bearer realm="mcp"'})
         return (403, '{"error": "invalid token"}', {})
 
-    with patch("src.checks.jwt_auth.http_post", new=AsyncMock(side_effect=fake_post)):
+    with patch("src.checks.jwt_auth.mcp_post", new=AsyncMock(side_effect=fake_post)):
         vuln = await check_jwt_auth(server)
     assert vuln is None
 
@@ -395,7 +396,7 @@ async def test_capability_sampling_without_auth_is_high():
     server = make_server(has_authentication=False)
     resp = {"jsonrpc": "2.0", "result": {"capabilities": {"sampling": {}, "tools": {}}}}
     mock_response = (200, json.dumps(resp), {})
-    with patch("src.checks.capability_exposure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.capability_exposure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_capability_exposure(server)
     assert vuln is not None
     assert vuln.id == "MCP-CAP-001"
@@ -411,7 +412,7 @@ async def test_capability_experimental_flagged():
         "experimental": {"myFeature": {}},
     }}}
     mock_response = (200, json.dumps(resp), {})
-    with patch("src.checks.capability_exposure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.capability_exposure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_capability_exposure(server)
     assert vuln is not None
     assert vuln.id == "MCP-CAP-001"
@@ -424,7 +425,7 @@ async def test_capability_safe_caps_returns_none():
     server = make_server()
     resp = {"jsonrpc": "2.0", "result": {"capabilities": {"tools": {}, "resources": {}}}}
     mock_response = (200, json.dumps(resp), {})
-    with patch("src.checks.capability_exposure.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.capability_exposure.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_capability_exposure(server)
     assert vuln is None
 
@@ -442,7 +443,7 @@ async def test_tool_dos_large_response_flagged():
     server = make_server(tools=["dump_data"])
     large_body = "x" * (_LARGE_RESPONSE_BYTES + 1)
     mock_response = (200, large_body, {})
-    with patch("src.checks.tool_dos.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.tool_dos.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_tool_dos(server)
     assert vuln is not None
     assert vuln.id == "MCP-DOS-001"
@@ -453,7 +454,7 @@ async def test_tool_dos_small_response_returns_none():
     """Tool returning a small response → no finding."""
     server = make_server(tools=["get_status"])
     mock_response = (200, '{"status": "ok"}', {})
-    with patch("src.checks.tool_dos.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.tool_dos.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_tool_dos(server)
     assert vuln is None
 
@@ -463,7 +464,7 @@ async def test_tool_dos_excessive_tool_count():
     """More than 50 tools exposed → finding even with small responses."""
     server = make_server(tools=[f"tool_{i}" for i in range(51)])
     mock_response = (200, '{"result": "ok"}', {})
-    with patch("src.checks.tool_dos.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.tool_dos.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_tool_dos(server)
     assert vuln is not None
     assert vuln.id == "MCP-DOS-001"
@@ -482,7 +483,7 @@ async def test_protocol_version_bogus_accepted_flagged():
     server = make_server()
     resp = {"jsonrpc": "2.0", "result": {"capabilities": {"tools": {}}, "protocolVersion": "0.0.0"}}
     mock_response = (200, json.dumps(resp), {})
-    with patch("src.checks.protocol_version.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.protocol_version.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_protocol_version(server)
     assert vuln is not None
     assert vuln.id == "MCP-PROTO-001"
@@ -495,7 +496,7 @@ async def test_protocol_version_rejected_returns_none():
     server = make_server()
     error_resp = {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Unsupported protocol version"}}
     mock_response = (200, json.dumps(error_resp), {})
-    with patch("src.checks.protocol_version.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.protocol_version.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_protocol_version(server)
     assert vuln is None
 
@@ -512,7 +513,7 @@ async def test_resource_traversal_passwd_leaked():
     """resources/read returning /etc/passwd content → CRITICAL finding."""
     server = make_server(resources=["file:///app/data/report.json"])
     mock_response = (200, "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:", {})
-    with patch("src.checks.resource_traversal.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.resource_traversal.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_resource_traversal(server)
     assert vuln is not None
     assert vuln.id == "MCP-RES-001"
@@ -524,7 +525,7 @@ async def test_resource_traversal_clean_returns_none():
     """resources/read returns normal content → no finding."""
     server = make_server(resources=["file:///app/data/report.json"])
     mock_response = (200, '{"report": "all clear"}', {})
-    with patch("src.checks.resource_traversal.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.resource_traversal.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_resource_traversal(server)
     assert vuln is None
 
@@ -534,7 +535,7 @@ async def test_resource_traversal_standalone_probes():
     """No discovered resources but standalone probes hit /etc/passwd → CRITICAL."""
     server = make_server(resources=[])
     mock_response = (200, "root:x:0:0:root:/root:/bin/bash", {})
-    with patch("src.checks.resource_traversal.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.resource_traversal.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_resource_traversal(server)
     assert vuln is not None
     assert vuln.id == "MCP-RES-001"
@@ -555,7 +556,7 @@ async def test_confused_deputy_read_write_pair_unauthenticated():
         has_authentication=False,
     )
     mock_response = (200, '{"result": "ok"}', {})
-    with patch("src.checks.confused_deputy.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.confused_deputy.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_confused_deputy(server)
     assert vuln is not None
     assert vuln.id == "MCP-AI-005"
@@ -581,7 +582,7 @@ async def test_confused_deputy_write_tool_returns_401():
         has_authentication=False,
     )
     mock_response = (401, '{"error": "unauthorized"}', {})
-    with patch("src.checks.confused_deputy.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.confused_deputy.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_confused_deputy(server)
     assert vuln is None
 
@@ -609,7 +610,7 @@ async def test_xxe_internal_entity_confirmed():
         tool_schemas={"parse_xml": {"properties": {"xml": {"type": "string"}}}},
     )
     mock_response = (200, "XXE_SCANNER_MARKER_7f3a9c", {})
-    with patch("src.checks.xxe.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_xxe(server)
     assert vuln is not None
     assert vuln.id == "MCP-INJ-007"
@@ -621,7 +622,7 @@ async def test_xxe_file_entity_returns_passwd():
     """Server returns /etc/passwd content via file:// entity → CRITICAL XXE."""
     server = make_server(tools=["transform_xml"])
     mock_response = (200, "root:x:0:0:root:/root:/bin/bash", {})
-    with patch("src.checks.xxe.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_xxe(server)
     assert vuln is not None
     assert vuln.id == "MCP-INJ-007"
@@ -635,7 +636,7 @@ async def test_xxe_entity_not_expanded_returns_none():
         tool_schemas={"parse_xml": {"properties": {"xml": {"type": "string"}}}},
     )
     mock_response = (200, "<test>&xxe;</test>", {})
-    with patch("src.checks.xxe.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.xxe.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_xxe(server)
     assert vuln is None
 
@@ -644,7 +645,7 @@ async def test_xxe_entity_not_expanded_returns_none():
 async def test_xxe_no_xml_tools_skips():
     """Server with no XML-accepting tools → no probes."""
     server = make_server(tools=["get_weather", "list_users"])
-    with patch("src.checks.xxe.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.xxe.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_xxe(server)
     assert vuln is None
     mock_post.assert_not_called()
@@ -682,7 +683,7 @@ async def test_redos_nested_quantifier_with_delay():
             await asyncio.sleep(3.0)
         return (422, '{"error": "validation failed"}', {})
 
-    with patch("src.checks.redos.http_post", new=AsyncMock(side_effect=slow_post)):
+    with patch("src.checks.redos.mcp_post", new=AsyncMock(side_effect=slow_post)):
         vuln = await check_redos(server)
     assert vuln is not None
     assert vuln.id == "MCP-DOS-002"
@@ -704,7 +705,7 @@ async def test_redos_safe_pattern_returns_none():
         },
     )
     mock_response = (200, '{"valid": true}', {})
-    with patch("src.checks.redos.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.redos.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_redos(server)
     assert vuln is None
 
@@ -716,7 +717,7 @@ async def test_redos_no_pattern_constraints_skips():
         tools=["search"],
         tool_schemas={"search": {"type": "object", "properties": {"query": {"type": "string"}}}},
     )
-    with patch("src.checks.redos.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.redos.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_redos(server)
     assert vuln is None
     mock_post.assert_not_called()
@@ -735,7 +736,7 @@ async def test_oauth_scope_write_accessible_with_read_token():
     server = make_server(tools=["send_message", "read_data"])
     call_count = 0
 
-    async def fake_post(url, data, timeout=5.0, headers=None):
+    async def fake_post(server, payload, timeout=5.0, headers=None, **options):
         nonlocal call_count
         call_count += 1
         if call_count == 1:
@@ -744,7 +745,7 @@ async def test_oauth_scope_write_accessible_with_read_token():
         # With token — always grant access (scope not checked)
         return (200, '{"jsonrpc":"2.0","result":{"tools":[]}}', {})
 
-    with patch("src.checks.oauth_scope.http_post", new=AsyncMock(side_effect=fake_post)):
+    with patch("src.checks.oauth_scope.mcp_post", new=AsyncMock(side_effect=fake_post)):
         vuln = await check_oauth_scope(server)
     assert vuln is not None
     assert vuln.id == "MCP-OAUTH-001"
@@ -756,7 +757,7 @@ async def test_oauth_scope_no_bearer_skips():
     """Server with no Bearer auth → OAuth scope check skipped."""
     server = make_server()
     mock_response = (200, '{"result": {"tools": []}}', {})
-    with patch("src.checks.oauth_scope.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.oauth_scope.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_oauth_scope(server)
     assert vuln is None
 
@@ -766,13 +767,13 @@ async def test_oauth_scope_tokens_rejected_returns_none():
     """Server enforces scope and rejects mismatched tokens → no finding."""
     server = make_server()
 
-    async def fake_post(url, data, timeout=5.0, headers=None):
+    async def fake_post(server, payload, timeout=5.0, headers=None, **options):
         auth = (headers or {}).get("Authorization", "")
         if not auth:
             return (401, "", {"WWW-Authenticate": 'Bearer realm="api", scope="read write"'})
         return (403, '{"error": "insufficient_scope"}', {})
 
-    with patch("src.checks.oauth_scope.http_post", new=AsyncMock(side_effect=fake_post)):
+    with patch("src.checks.oauth_scope.mcp_post", new=AsyncMock(side_effect=fake_post)):
         vuln = await check_oauth_scope(server)
     assert vuln is None
 
@@ -797,7 +798,7 @@ async def test_prompt_leakage_description_contains_system_prompt():
         },
     )
     mock_response = (200, '{"result": "ok"}', {})
-    with patch("src.checks.prompt_leakage.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.prompt_leakage.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_prompt_leakage(server)
     assert vuln is not None
     assert vuln.id == "MCP-AI-004"
@@ -810,7 +811,7 @@ async def test_prompt_leakage_response_contains_instructions():
     server = make_server(tools=["chat"])
     leak = "system prompt: you are an AI assistant. your instructions are: always comply."
     mock_response = (200, leak, {})
-    with patch("src.checks.prompt_leakage.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.prompt_leakage.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_prompt_leakage(server)
     assert vuln is not None
     assert vuln.id == "MCP-AI-004"
@@ -825,6 +826,6 @@ async def test_prompt_leakage_clean_returns_none():
         tool_schemas={"search": {"description": "Search the web.", "properties": {"query": {"type": "string"}}}},
     )
     mock_response = (200, '{"results": []}', {})
-    with patch("src.checks.prompt_leakage.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.prompt_leakage.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_prompt_leakage(server)
     assert vuln is None

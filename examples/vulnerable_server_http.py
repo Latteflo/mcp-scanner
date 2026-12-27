@@ -36,18 +36,18 @@ WARNING: Contains intentional security flaws.
          Run only in isolated test environments.
 """
 
-import asyncio
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from aiohttp import web
 
-PORT = int(os.environ.get("MCP_PORT", 3000))
+# Local only by default: anyone who can reach this server can run commands on it.
+HOST = os.environ.get("MCP_HOST", "127.0.0.1")
+PORT = int(os.environ.get("MCP_PORT", "3000"))
 VERSION = "vulnerable-mcp/0.1.0"
 
 # ── Tool definitions (all tools the server exposes) ───────────────────────────
@@ -511,6 +511,6 @@ if __name__ == "__main__":
     print("VULNERABLE MCP HTTP SERVER")
     print("=" * 60)
     print("WARNING: Intentional security flaws for scanner testing.")
-    print(f"Listening on http://0.0.0.0:{PORT}")
+    print(f"Listening on http://{HOST}:{PORT}")
     print("=" * 60)
-    web.run_app(create_app(), host="0.0.0.0", port=PORT, print=None)
+    web.run_app(create_app(), host=HOST, port=PORT, print=None)

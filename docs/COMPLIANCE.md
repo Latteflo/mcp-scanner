@@ -39,26 +39,26 @@ The MCP Security Scanner now maps vulnerabilities to major compliance frameworks
 ### Run Compliance Assessment
 ```bash
 # Terminal output (default)
-python src/main.py compliance --target http://localhost:3000
+mcp-scanner compliance --target http://localhost:3000
 
 # JSON report
-python src/main.py compliance --target http://localhost:3000 \
+mcp-scanner compliance --target http://localhost:3000 \
   --format json --output compliance_report.json
 
 # Markdown report
-python src/main.py compliance --target http://localhost:3000 \
+mcp-scanner compliance --target http://localhost:3000 \
   --format markdown --output compliance_report.md
 ```
 
 ### List All Frameworks
 ```bash
 # Show all supported frameworks
-python src/main.py frameworks
+mcp-scanner frameworks
 
 # Show specific framework controls
-python src/main.py frameworks --framework ISO27001
-python src/main.py frameworks --framework NIST_CSF
-python src/main.py frameworks --framework MITRE_ATTCK
+mcp-scanner frameworks --framework ISO27001
+mcp-scanner frameworks --framework NIST_CSF
+mcp-scanner frameworks --framework MITRE_ATTCK
 ```
 
 ### Demo Compliance Scanner
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Compliance Scan
         run: |
-          python src/main.py compliance \
+          mcp-scanner compliance \
             --target ${{ secrets.MCP_SERVER_URL }} \
             --format json \
             --output compliance-report.json
@@ -235,26 +235,26 @@ The MCP Security Scanner now maps vulnerabilities to major compliance frameworks
 ### Run Compliance Assessment
 ```bash
 # Terminal output (default)
-python src/main.py compliance --target http://localhost:3000
+mcp-scanner compliance --target http://localhost:3000
 
 # JSON report
-python src/main.py compliance --target http://localhost:3000 \
+mcp-scanner compliance --target http://localhost:3000 \
   --format json --output compliance_report.json
 
 # Markdown report
-python src/main.py compliance --target http://localhost:3000 \
+mcp-scanner compliance --target http://localhost:3000 \
   --format markdown --output compliance_report.md
 ```
 
 ### List All Frameworks
 ```bash
 # Show all supported frameworks
-python src/main.py frameworks
+mcp-scanner frameworks
 
 # Show specific framework controls
-python src/main.py frameworks --framework ISO27001
-python src/main.py frameworks --framework NIST_CSF
-python src/main.py frameworks --framework MITRE_ATTCK
+mcp-scanner frameworks --framework ISO27001
+mcp-scanner frameworks --framework NIST_CSF
+mcp-scanner frameworks --framework MITRE_ATTCK
 ```
 
 ### Demo Compliance Scanner
@@ -323,7 +323,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Compliance Scan
         run: |
-          python src/main.py compliance \
+          mcp-scanner compliance \
             --target ${{ secrets.MCP_SERVER_URL }} \
             --format json \
             --output compliance-report.json

@@ -123,6 +123,9 @@
   .progress-log .log-ok   { color: #68d391; }
   .progress-log .log-warn { color: #f6e05e; }
   .progress-log .log-info { color: #63b3ed; }
+  .progress-log .log-skip { color: #a0aec0; }
+  .form-group label.scan-option { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; font-size: 13px; text-transform: none; letter-spacing: 0; margin-bottom: 6px; }
+  .scan-option input { width: auto; }
 
   .server-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
   .server-info-item { background: #f8fafc; border-radius: 7px; padding: 12px; }
@@ -383,7 +386,7 @@
         <span class="nav-icon">◷</span> History
       </div>
     </nav>
-    <div class="sidebar-footer">v0.3.0 · MIT License</div>
+    <div class="sidebar-footer">v0.4.0</div>
   </aside>
 
   <!-- ── Main ── -->
@@ -423,6 +426,17 @@
               <select id="framework">
                 <option value="">None (vulnerability scan only)</option>
               </select>
+            </div>
+          </div>
+          <div class="form-row mt-12">
+            <div class="form-group" style="flex:2">
+              <label for="auth-token">Bearer token (optional)</label>
+              <input id="auth-token" type="password" autocomplete="off" placeholder="For servers that require a login">
+            </div>
+            <div class="form-group">
+              <label>Options</label>
+              <label class="scan-option"><input type="checkbox" id="opt-active"> <span>Also call tools that may change or delete data (test instances only)</span></label>
+              <label class="scan-option"><input type="checkbox" id="opt-insecure"> <span>Accept untrusted TLS certificates</span></label>
             </div>
           </div>
           <div class="flex-end mt-12">
@@ -474,7 +488,7 @@
             </div>
             <div class="progress-bar-meta">
               <span class="check-name" id="progress-bar-check">Waiting…</span>
-              <span id="progress-bar-pct">0 / 27</span>
+              <span id="progress-bar-pct"></span>
             </div>
           </div>
 
@@ -515,6 +529,11 @@
           </div>
           <!-- Finding list -->
           <div id="findings-list"></div>
+        </div>
+
+        <div class="card">
+          <h3>Not Tested</h3>
+          <div id="checks-list"></div>
         </div>
 
         <!-- ── Export card ── -->
@@ -654,6 +673,9 @@ async function startScan() {
   if (!target) { alert('Please enter a target URL.'); return; }
 
   const framework = document.getElementById('framework').value || null;
+  const token     = document.getElementById('auth-token').value || null;
+  const active    = document.getElementById('opt-active').checked;
+  const insecure  = document.getElementById('opt-insecure').checked;
 
   resetProgress();
   showSectionDirect('progress');
@@ -664,7 +686,7 @@ async function startScan() {
     const res = await fetch('/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, framework }),
+      body: JSON.stringify({ target, framework, token, active, insecure }),
     });
     const data = await res.json();
     currentScanId = data.scan_id;
@@ -748,7 +770,7 @@ function markPhaseDone(phase) {
 }
 
 function handleProgress(event) {
-  const total = event.checks_total || 27;
+  const total = event.checks_total;
   const done  = event.checks_done  || 0;
   const pct   = Math.round((done / total) * 100);
 
@@ -756,11 +778,14 @@ function handleProgress(event) {
   document.getElementById('progress-bar-check').textContent = event.latest_check || '';
   document.getElementById('progress-bar-pct').textContent   = `${done} / ${total}`;
 
-  let msg = `[${done}/${total}] ${event.latest_check} — ${pct}%`;
+  let msg = `[${done}/${total}] ${escHtml(event.latest_check)} → `;
   if (event.latest_finding) {
-    msg += ` → <span class="log-warn">⚠ ${event.latest_finding}</span>`;
+    msg += `<span class="log-warn">⚠ ${escHtml(event.latest_finding)}</span>`;
+  } else if (event.status === 'passed') {
+    msg += '<span class="log-ok">✓ Passed</span>';
   } else {
-    msg += ` → <span class="log-ok">✓ Clean</span>`;
+    const word = event.status === 'error' ? 'Failed' : 'Skipped';
+    msg += `<span class="log-skip">– ${word}: ${escHtml(event.reason)}</span>`;
   }
   logLineHTML(msg);
 }
@@ -783,9 +808,10 @@ function handleDiscovery(event) {
     : '<span class="pill pill-red">No</span>';
 
   const items = [
-    ['Name',           s.name],
-    ['Version',        s.version],
-    ['URL',            s.url],
+    ['Name',           escHtml(s.name)],
+    ['Version',        escHtml(s.version)],
+    ['URL',            escHtml(s.url)],
+    ['Protocol',       escHtml(s.protocol_version || (s.login_required ? 'Login required' : '—'))],
     ['Tools',          s.tools.length],
     ['Authentication', authPill],
     ['Encryption',     encPill],
@@ -827,7 +853,8 @@ function renderResults(event) {
   document.getElementById('cnt-low').textContent      = s.LOW      || 0;
   document.getElementById('cnt-risk').textContent     = s.risk_score || 0;
 
-  renderFindings(event.vulnerabilities);
+  renderFindings(event.vulnerabilities, event.checks);
+  renderChecks(event.checks);
   renderCompliance(event.compliance_report);
   renderDonut(event.vulnerabilities);
   renderCategoryBars(event.vulnerabilities);
@@ -836,12 +863,35 @@ function renderResults(event) {
 const SORDER = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
 const SCLASS = { CRITICAL: 'sg-critical', HIGH: 'sg-high', MEDIUM: 'sg-medium', LOW: 'sg-low', INFO: 'sg-info' };
 
-function renderFindings(vulns) {
+function renderChecks(checks) {
+  const el = document.getElementById('checks-list');
+  const open = checks.filter(c => c.status === 'skipped' || c.status === 'error');
+  if (open.length === 0) {
+    el.innerHTML = `<p style="font-size:13px;color:#64748b;">All ${checks.length} checks ran.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <p style="font-size:13px;color:#64748b;margin-bottom:12px;">
+      ${checks.length - open.length} of ${checks.length} checks reached a verdict. These did not, so they say nothing about the server:
+    </p>` + open.map(c => `
+    <div class="ctrl-row">
+      <div class="ctrl-status" style="color:${c.status === 'error' ? '#be123c' : '#94a3b8'}">${c.status === 'error' ? '!' : '–'}</div>
+      <div class="ctrl-info">
+        <div class="ctrl-name">${escHtml(c.title)}</div>
+        <div class="ctrl-desc">${escHtml(c.reason)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function renderFindings(vulns, checks) {
   const pane = document.getElementById('findings-list');
   pane.innerHTML = '';
 
   if (vulns.length === 0) {
-    pane.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b;">No vulnerabilities found — server appears secure.</div>';
+    pane.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b;">' +
+      (checks.some(c => c.incomplete)
+        ? 'No vulnerabilities found, but some checks could not run. See below.'
+        : 'No vulnerabilities found by the checks that ran.') + '</div>';
     return;
   }
 
@@ -917,6 +967,8 @@ const FW_LABELS = {
   SOC2:        'SOC 2 Type II',
 };
 
+const scoreText = d => d.score == null ? '—' : d.score + '%';
+
 let _complianceReport = null;   // full report from backend
 let _activeFw = null;           // currently selected framework pill
 
@@ -936,15 +988,15 @@ function renderCompliance(complianceReport) {
   scoreGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;';
 
   Object.entries(complianceReport).forEach(([fw, d]) => {
-    const col = d.score >= 70 ? '#059669' : d.score >= 40 ? '#d97706' : '#be123c';
-    const bg  = d.score >= 70 ? '#f0fdf4' : d.score >= 40 ? '#fffbeb' : '#fff1f2';
-    const bdr = d.score >= 70 ? '#bbf7d0' : d.score >= 40 ? '#fde68a' : '#fecdd3';
+    const col = d.score == null ? '#64748b' : d.score >= 70 ? '#059669' : d.score >= 40 ? '#d97706' : '#be123c';
+    const bg  = d.score == null ? '#f8fafc' : d.score >= 70 ? '#f0fdf4' : d.score >= 40 ? '#fffbeb' : '#fff1f2';
+    const bdr = d.score == null ? '#e2e8f0' : d.score >= 70 ? '#bbf7d0' : d.score >= 40 ? '#fde68a' : '#fecdd3';
     const card = document.createElement('div');
     card.style.cssText = `background:${bg};border:1px solid ${bdr};border-radius:10px;padding:14px 12px;text-align:center;cursor:pointer;transition:box-shadow .15s;`;
     card.innerHTML = `
-      <div style="font-size:26px;font-weight:800;color:${col};line-height:1;">${d.score}%</div>
+      <div style="font-size:26px;font-weight:800;color:${col};line-height:1;">${scoreText(d)}</div>
       <div style="font-size:10px;font-weight:700;color:${col};margin-top:4px;text-transform:uppercase;letter-spacing:.4px;">${escHtml(FW_LABELS[fw] || fw)}</div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${d.failing} failing · ${d.passing} passing</div>`;
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${d.failing} failing · ${d.passing} passing · ${d.not_tested} not tested</div>`;
     card.onclick = () => { showSection('compliance'); selectFramework(fw); };
     card.onmouseenter = () => card.style.boxShadow = '0 2px 8px rgba(0,0,0,.1)';
     card.onmouseleave = () => card.style.boxShadow = '';
@@ -967,7 +1019,7 @@ function renderCompliance(complianceReport) {
     const pill = document.createElement('button');
     pill.className = 'fw-pill' + (i === 0 ? ' active' : '');
     pill.dataset.fw = fw;
-    pill.innerHTML = `${escHtml(FW_LABELS[fw] || fw)} <span style="opacity:.6">${d.score}%</span>`;
+    pill.innerHTML = `${escHtml(FW_LABELS[fw] || fw)} <span style="opacity:.6">${scoreText(d)}</span>`;
     pill.onclick = () => selectFramework(fw);
     pillBar.appendChild(pill);
   });
@@ -1004,6 +1056,7 @@ function renderFrameworkDetail(fw) {
   wrap.innerHTML = `<div class="score-stats">
     <span class="score-stat-passing">✓ ${d.passing} passing</span>
     <span class="score-stat-failing">✗ ${d.failing} failing</span>
+    <span class="score-stat-not-covered">? ${d.not_tested} not tested</span>
     <span class="score-stat-not-covered">— ${d.not_covered} not covered by scanner</span>
   </div>`;
   area.appendChild(wrap);
@@ -1024,6 +1077,15 @@ function renderFrameworkDetail(fw) {
     label.textContent = `Passing controls (${d.controls.passing.length})`;
     area.appendChild(label);
     d.controls.passing.forEach(c => area.appendChild(makeCtrlRow(c, 'passing')));
+  }
+
+  // ── Not tested ───────────────────────────────────────────────────────────
+  if (d.controls.not_tested.length > 0) {
+    const label = document.createElement('div');
+    label.className = 'ctrl-section-label not-covered';
+    label.textContent = `Not tested in this scan (${d.controls.not_tested.length})`;
+    area.appendChild(label);
+    d.controls.not_tested.forEach(c => area.appendChild(makeCtrlRow(c, 'not_tested')));
   }
 
   // ── Not covered ───────────────────────────────────────────────────────────
@@ -1051,6 +1113,7 @@ function makeCtrlRow(c, status) {
     <div class="ctrl-info">
       <div class="ctrl-name">${escHtml(c.name || '')}</div>
       <div class="ctrl-desc">${escHtml(c.description || '')}</div>
+      ${c.reasons && c.reasons.length ? `<div class="ctrl-desc">${c.reasons.map(escHtml).join('; ')}</div>` : ''}
       ${c.triggered_by ? `<div class="ctrl-triggered">Triggered by: ${c.triggered_by.map(escHtml).join(', ')}</div>` : ''}
     </div>
   `;
@@ -1115,7 +1178,7 @@ function resetProgress() {
   document.getElementById('server-info-card').classList.add('hidden');
   document.getElementById('progress-bar-fill').style.width  = '0%';
   document.getElementById('progress-bar-check').textContent = 'Connecting…';
-  document.getElementById('progress-bar-pct').textContent   = '0 / 27';
+  document.getElementById('progress-bar-pct').textContent   = '';
   PHASE_ORDER.forEach(p => {
     const dot = document.getElementById('dot-' + p);
     if (dot) { dot.classList.remove('active', 'done'); }
@@ -1277,10 +1340,10 @@ function renderComplianceOverview(complianceReport) {
       <div style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
           <span style="font-weight:600;color:#475569;">${escHtml(FW_LABELS[fw] || fw)}</span>
-          <span style="font-weight:800;color:${cls};">${d.score}%</span>
+          <span style="font-weight:800;color:${cls};">${scoreText(d)}</span>
         </div>
         <div style="height:7px;background:#f1f5f9;border-radius:4px;overflow:hidden;">
-          <div style="height:100%;width:${d.score}%;background:${cls};border-radius:4px;transition:width .5s ease;"></div>
+          <div style="height:100%;width:${d.score || 0}%;background:${cls};border-radius:4px;transition:width .5s ease;"></div>
         </div>
       </div>`;
   }).join('');

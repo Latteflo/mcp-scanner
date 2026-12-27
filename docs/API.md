@@ -5,7 +5,7 @@
 ### Vulnerability
 Represents a security vulnerability.
 ```python
-from src.models import Vulnerability, Severity
+from mcp_scanner.models import Vulnerability, Severity
 
 vuln = Vulnerability.create(
     id="MCP-AUTH-001",
@@ -20,7 +20,7 @@ vuln = Vulnerability.create(
 ### MCPServer
 Represents an MCP server.
 ```python
-from src.models import MCPServer
+from mcp_scanner.models import MCPServer
 
 server = MCPServer(
     host="localhost",
@@ -35,32 +35,37 @@ server = MCPServer(
 ### MCPDiscovery
 Discovers and fingerprints MCP servers.
 ```python
-from src.scanner import MCPDiscovery
+from mcp_scanner.scanner import MCPDiscovery
 
-discovery = MCPDiscovery()
+discovery = MCPDiscovery(token=None, active=False, verify_ssl=True)
 server = await discovery.probe_server("http://localhost:3000")
+if server is None:
+    print(discovery.error)
 ```
 
 ### SecurityAnalyzer
 Analyzes servers for vulnerabilities.
 ```python
-from src.scanner import SecurityAnalyzer
+from mcp_scanner.scanner import SecurityAnalyzer
 
 analyzer = SecurityAnalyzer()
 vulnerabilities = await analyzer.scan(server)
+for result in analyzer.results:   # one per check: finding, passed, skipped or error
+    print(result.title, result.status, result.reason)
 ```
 
 ### ReportGenerator
 Generates reports in multiple formats.
 ```python
-from src.scanner import ReportGenerator
+from mcp_scanner.scanner import ReportGenerator
 
 reporter = ReportGenerator()
 await reporter.generate(
     server_info=server,
     vulnerabilities=vulnerabilities,
     output_path="report.html",
-    format="html"
+    format="html",
+    results=analyzer.results,
 )
 ```
 
@@ -68,22 +73,15 @@ await reporter.generate(
 
 ### Logger
 ```python
-from src.utils import setup_logger
+from mcp_scanner.utils import setup_logger
 
 logger = setup_logger(level="DEBUG")
 logger.info("Scanning started")
 ```
 
-### Config
-```python
-from src.utils import load_config
-
-config = load_config("config/scanner.yaml")
-```
-
 ### Network
 ```python
-from src.utils import http_get, parse_url
+from mcp_scanner.utils import http_get, parse_url
 
 status, text, headers = await http_get("http://example.com")
 host, port, path = parse_url("http://example.com:3000/api")

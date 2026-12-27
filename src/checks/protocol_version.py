@@ -19,18 +19,18 @@ MCP-PROTO-001  Weak / Arbitrary Protocol Version Accepted
     2. An ancient placeholder version ("1970-01-01")
     3. A non-version garbage value ("../../etc/passwd" — also a light injection probe)
 
-  We report a finding only when the server returns a successful result (not an
-  error) for at least one bogus version, indicating it doesn't validate the field.
+  The specification has servers answer an unknown version with one they support.
+  We report a finding only when the server repeats a bogus version back.
 """
 
-import json
 import sys
 from pathlib import Path
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, parse_reply
+from utils.transport import initialize_request
 from utils.logger import get_logger
 
 logger = get_logger("protocol_version")
@@ -50,28 +50,16 @@ async def check_protocol_version(server: MCPServer) -> Optional[Vulnerability]:
     accepted: list[str] = []
 
     for version in _BOGUS_VERSIONS:
-        request = {
-            "jsonrpc": "2.0",
-            "method": "initialize",
-            "params": {
-                "protocolVersion": version,
-                "capabilities": {},
-                "clientInfo": {"name": "mcp-security-scanner", "version": "0.2.1"},
-            },
-            "id": 1,
-        }
+        request = initialize_request(version)
         try:
-            status, body, _headers = await http_post(server.url, request, timeout=5.0)
-            if status != 200:
-                continue
-
-            response = json.loads(body)
-            # A proper rejection comes back as a JSON-RPC error object.
-            # A result object means the server accepted it.
-            if "result" in response and "capabilities" in response.get("result", {}):
+            status, body, _headers = await mcp_post(server, request, timeout=5.0)
+            # A server that does not know a version answers with one it does know.
+            # Only repeating the bogus one back means that nothing was checked.
+            result = parse_reply(body).get("result") or {}
+            if status == 200 and result.get("protocolVersion") == version:
                 accepted.append(repr(version))
 
-        except (json.JSONDecodeError, ConnectionError, TimeoutError) as e:
+        except (ConnectionError, TimeoutError) as e:
             logger.debug(f"Version probe error ({version!r}): {e}")
             continue
         except Exception as e:
@@ -87,8 +75,7 @@ async def check_protocol_version(server: MCPServer) -> Optional[Vulnerability]:
         description=(
             f"The server at {server.url} accepted {len(accepted)} invalid protocol "
             "version(s) during the initialize handshake. A well-implemented server "
-            "should reject version strings it does not recognise and return a JSON-RPC "
-            "error. Accepting arbitrary versions indicates missing input validation in "
+            "should answer with a version it supports instead. Accepting arbitrary versions indicates missing input validation in "
             "the handshake handler."
         ),
         severity=Severity.LOW,
@@ -96,7 +83,7 @@ async def check_protocol_version(server: MCPServer) -> Optional[Vulnerability]:
         remediation=(
             "Enforce protocol version validation:\n"
             "- Maintain an explicit allowlist of supported protocol version strings\n"
-            "- Return a JSON-RPC error (-32600 Invalid Request) for unknown versions\n"
+            "- Answer unknown versions with a supported one, as the specification requires\n"
             "- Log and alert on version negotiation failures to detect scanning\n"
             "- Follow the MCP specification on version negotiation behaviour"
         ),

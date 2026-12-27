@@ -1,58 +1,111 @@
 """
 Tests for SecurityAnalyzer.
 
-Architecture note
-─────────────────
-The analyzer runs two categories of checks:
-
-  Property-based (no HTTP):
-    auth, encryption, tool exposure, configuration
-    These inspect MCPServer fields directly and are fully testable without mocking.
-
-  Network-dependent (makes HTTP calls):
-    CORS, rate limiting, SQL injection, command injection, path traversal
-    These are imported into analyzer.py's namespace and called from there.
-
-All network-dependent checks are patched in every test so that:
-  1. Tests don't make real HTTP calls or depend on a running server.
-  2. Tests don't accidentally pass because ConnectionError → None — that
-     would mean a test "passes" by silently skipping the check, not by
-     confirming the check logic is correct.
-
-Patching target: `src.scanner.analyzer.<function_name>` (the name as it lives
-in the analyzer module's namespace after import).
+The central promise: finding nothing is only called a pass when something was
+really tested. Checks against real servers live in tests/integration.
 """
 
+import re
+from pathlib import Path
+from unittest.mock import patch
+
 import pytest
-from contextlib import ExitStack
-from unittest.mock import AsyncMock, patch
 
 from src.scanner import SecurityAnalyzer
-from src.models import MCPServer, Severity
+from checks.registry import CHECKS, Check
+from utils.probe import record_answer, record_failure, record_withheld
+from src.models import MCPServer, Severity, Vulnerability
 
 
-# All network-dependent check functions as they appear in analyzer.py's namespace
-_NETWORK_CHECKS = [
-    "src.scanner.analyzer.check_cors_misconfiguration",
-    "src.scanner.analyzer.check_rate_limiting",
-    "src.scanner.analyzer.check_sql_injection",
-    "src.scanner.analyzer.check_command_injection",
-    "src.scanner.analyzer.check_path_traversal",
-]
+_POSTURE = {"authentication", "encryption", "tool-exposure", "configuration"}
 
 
 def silence_network_checks():
     """
-    Context manager that patches all network-dependent checks to return None.
+    Limit the analyzer to the checks that only look at MCPServer fields.
 
-    Use this in every test that doesn't specifically need to exercise CORS,
-    rate limiting, or injection checks. Without it, a test that passes because
-    the connection was refused is not testing anything meaningful.
+    Without it, checks would try to reach a server that does not exist.
     """
-    stack = ExitStack()
-    for target in _NETWORK_CHECKS:
-        stack.enter_context(patch(target, new=AsyncMock(return_value=None)))
-    return stack
+    return patch(
+        "src.scanner.analyzer.CHECKS", [c for c in CHECKS if c.key in _POSTURE]
+    )
+
+
+def make_check(run, **options):
+    return Check("probe", "Probe", ("TEST-001",), "LOW", run, **options)
+
+
+async def outcome_of(run, server=None, **options):
+    analyzer = SecurityAnalyzer()
+    analyzer.checks = [make_check(run, **options)]
+    await analyzer.scan(server or MCPServer(host="localhost", port=1, tools=["t"]))
+    return analyzer.results[0]
+
+
+@pytest.mark.asyncio
+async def test_check_that_sends_nothing_is_not_a_pass():
+    async def run(server):
+        return None
+
+    assert (await outcome_of(run)).status == "skipped"
+    assert (await outcome_of(run, static=True)).status == "passed"
+
+
+@pytest.mark.asyncio
+async def test_swallowed_connection_error_is_not_a_pass():
+    async def run(server):
+        record_answer()
+        record_failure("gone")
+
+    result = await outcome_of(run)
+    assert result.status == "error"
+    assert "1 of 2 requests failed: gone" in result.reason
+
+
+@pytest.mark.asyncio
+async def test_crashing_check_does_not_stop_the_scan():
+    async def crash(server):
+        raise KeyError("oops")
+
+    async def fine(server):
+        record_answer()
+
+    analyzer = SecurityAnalyzer()
+    analyzer.checks = [make_check(crash), make_check(fine)]
+    await analyzer.scan(MCPServer(host="localhost", port=1))
+    assert [r.status for r in analyzer.results] == ["error", "passed"]
+
+
+@pytest.mark.asyncio
+async def test_partly_withheld_check_is_not_a_pass():
+    async def run(server):
+        record_answer()
+        record_withheld("delete_all")
+
+    result = await outcome_of(run)
+    assert result.status == "skipped"
+    assert "delete_all" in result.reason and "partly" in result.reason
+
+
+@pytest.mark.asyncio
+async def test_tool_checks_say_why_there_are_no_tools():
+    async def run(server):
+        raise AssertionError("must not run")
+
+    locked = MCPServer(host="localhost", port=1, login_required=True)
+    broken = MCPServer(host="localhost", port=1, metadata={"tools_error": "timed out"})
+    empty = MCPServer(host="localhost", port=1)
+    assert "login" in (await outcome_of(run, locked, needs_tools=True)).reason
+    assert (await outcome_of(run, broken, needs_tools=True)).status == "error"
+    assert (await outcome_of(run, empty, needs_tools=True)).status == "skipped"
+
+
+def test_registry_covers_every_id_the_checks_can_report():
+    source = "".join(p.read_text() for p in Path("src/checks").glob("*.py"))
+    reported = set(re.findall(r'id="(MCP-[A-Z]+-\d+)"', source))
+    listed = [i for c in CHECKS for i in c.ids]
+    assert reported == set(listed)
+    assert len(listed) == len(set(listed))
 
 
 @pytest.mark.asyncio
@@ -211,40 +264,17 @@ async def test_secure_server_has_no_critical_findings():
 
 
 @pytest.mark.asyncio
-async def test_cors_finding_is_included_when_check_returns_one():
-    """
-    Verify the analyzer correctly collects findings from network checks.
-
-    We inject a fake CORS vulnerability to confirm the analyzer appends it
-    to the results — this tests the wiring, not the CORS logic itself.
-    """
-    from src.models import Vulnerability, Severity as S
-
-    fake_cors_vuln = Vulnerability.create(
-        id="MCP-CORS-001",
-        title="Test CORS Finding",
-        description="injected in test",
-        severity=S.HIGH,
-        category="CORS",
-        remediation="n/a",
-        evidence=[],
-        affected_component="CORS",
+async def test_finding_is_reported_with_compliance_mapping():
+    """A finding from a check reaches the result list with its controls."""
+    finding = Vulnerability.create(
+        id="MCP-CORS-001", title="t", description="d", severity=Severity.HIGH,
+        category="CORS", remediation="r",
     )
 
-    server = MCPServer(host="localhost", port=9001, protocol="https",
-                       has_authentication=True, has_encryption=True)
+    async def run(server):
+        return finding
 
-    with ExitStack() as stack:
-        # Return our fake vuln from the CORS check
-        stack.enter_context(patch(
-            "src.scanner.analyzer.check_cors_misconfiguration",
-            new=AsyncMock(return_value=fake_cors_vuln),
-        ))
-        # Silence the rest
-        for target in _NETWORK_CHECKS[1:]:
-            stack.enter_context(patch(target, new=AsyncMock(return_value=None)))
-
-        analyzer = SecurityAnalyzer()
-        vulns = await analyzer.scan(server)
-
-    assert any(v.id == "MCP-CORS-001" for v in vulns)
+    result = await outcome_of(run)
+    assert result.status == "finding"
+    assert result.findings == [finding]
+    assert finding.compliance_frameworks

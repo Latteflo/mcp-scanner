@@ -2,7 +2,6 @@
 Tests for Compliance Mapper
 """
 
-import pytest
 import sys
 from pathlib import Path
 

@@ -31,21 +31,11 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, parse_reply
+from utils.transport import initialize_request
 from utils.logger import get_logger
 
 logger = get_logger("capability_exposure")
-
-_INIT_REQUEST = {
-    "jsonrpc": "2.0",
-    "method": "initialize",
-    "params": {
-        "protocolVersion": "2024-11-05",
-        "capabilities": {},
-        "clientInfo": {"name": "mcp-security-scanner", "version": "0.2.1"},
-    },
-    "id": 1,
-}
 
 # Capabilities considered high-risk
 _HIGH_RISK_CAPS = {
@@ -69,20 +59,14 @@ _RISKY_FLAGS = {
 
 async def check_capability_exposure(server: MCPServer) -> Optional[Vulnerability]:
     """Check for dangerous or over-broad capabilities in the MCP initialize response."""
-    try:
-        status, body, _headers = await http_post(server.url, _INIT_REQUEST, timeout=6.0)
-    except Exception as e:
-        logger.debug(f"Init probe failed: {e}")
-        return None
-
-    if status != 200:
-        return None
-
-    try:
-        response = json.loads(body)
-        capabilities = response.get("result", {}).get("capabilities", {})
-    except (json.JSONDecodeError, AttributeError):
-        return None
+    capabilities = server.capabilities
+    if capabilities is None:
+        try:
+            _status, body, _headers = await mcp_post(server, initialize_request(), timeout=6.0)
+        except Exception as e:
+            logger.debug(f"Init probe failed: {e}")
+            return None
+        capabilities = (parse_reply(body).get("result") or {}).get("capabilities")
 
     if not capabilities:
         return None

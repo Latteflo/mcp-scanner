@@ -40,7 +40,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, parse_reply, skip
 from utils.logger import get_logger
 
 logger = get_logger("oauth_scope")
@@ -100,7 +100,7 @@ def _bearer_scope_advertised(headers: dict) -> str | None:
     return None
 
 
-async def _tool_accessible(server_url: str, tool: str, token: str) -> bool:
+async def _tool_accessible(server: MCPServer, tool: str, token: str) -> bool:
     """Return True if the tool call returns something other than 401/403."""
     request = {
         "jsonrpc": "2.0",
@@ -109,8 +109,8 @@ async def _tool_accessible(server_url: str, tool: str, token: str) -> bool:
         "id": 1,
     }
     try:
-        status, body, _ = await http_post(
-            server_url, request, timeout=5.0,
+        status, body, _ = await mcp_post(
+            server, request, timeout=5.0,
             headers={"Authorization": f"Bearer {token}"},
         )
         return status not in (401, 403)
@@ -122,8 +122,8 @@ async def check_oauth_scope(server: MCPServer) -> Optional[Vulnerability]:
     """Check for insufficient OAuth scope enforcement."""
     # Step 1: confirm Bearer auth
     try:
-        status, _body, resp_headers = await http_post(
-            server.url, _PROBE_PAYLOAD, timeout=5.0
+        status, _body, resp_headers = await mcp_post(
+            server, _PROBE_PAYLOAD, timeout=5.0, authenticate=False
         )
     except Exception as e:
         logger.debug(f"OAuth scope probe init failed: {e}")
@@ -131,7 +131,7 @@ async def check_oauth_scope(server: MCPServer) -> Optional[Vulnerability]:
 
     advertised_scope = _bearer_scope_advertised(resp_headers)
     if advertised_scope is None and status not in (401, 403):
-        return None   # No Bearer auth detected
+        return skip("the server does not ask for bearer tokens")
 
     # Find write tools to test scope downgrade
     write_tools = [t for t in server.tools if _is_write_tool(t)]
@@ -146,11 +146,11 @@ async def check_oauth_scope(server: MCPServer) -> Optional[Vulnerability]:
 
         # Can we list tools with this token?
         try:
-            list_status, list_body, _ = await http_post(
-                server.url, _PROBE_PAYLOAD, timeout=5.0,
+            list_status, list_body, _ = await mcp_post(
+                server, _PROBE_PAYLOAD, timeout=5.0,
                 headers={"Authorization": f"Bearer {token}"},
             )
-            list_accessible = list_status == 200 and "result" in list_body
+            list_accessible = list_status == 200 and "result" in parse_reply(list_body)
         except Exception:
             list_accessible = False
 
@@ -159,7 +159,7 @@ async def check_oauth_scope(server: MCPServer) -> Optional[Vulnerability]:
 
         # Can we access write tools too?
         for tool in write_tools[:3]:
-            if await _tool_accessible(server.url, tool, token):
+            if await _tool_accessible(server, tool, token):
                 bypass_scenarios.append(
                     f"{scenario_label}: write tool '{tool}' accessible"
                 )

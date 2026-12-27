@@ -2,7 +2,6 @@
 Tests for network utilities
 """
 
-import pytest
 from src.utils.network import parse_url, is_valid_ip
 
 
@@ -34,10 +33,10 @@ def test_parse_url_with_port():
 
 def test_is_valid_ip():
     """Test IP address validation"""
-    assert is_valid_ip("192.168.1.1") == True
-    assert is_valid_ip("10.0.0.1") == True
-    assert is_valid_ip("127.0.0.1") == True
+    assert is_valid_ip("192.168.1.1")
+    assert is_valid_ip("10.0.0.1")
+    assert is_valid_ip("127.0.0.1")
     
-    assert is_valid_ip("not.an.ip") == False
-    assert is_valid_ip("999.999.999.999") == False
-    assert is_valid_ip("example.com") == False
+    assert not is_valid_ip("not.an.ip")
+    assert not is_valid_ip("999.999.999.999")
+    assert not is_valid_ip("example.com")

@@ -28,7 +28,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, parse_reply, skip
 from utils.logger import get_logger
 
 logger = get_logger("jwt_auth")
@@ -105,20 +105,15 @@ async def check_jwt_auth(server: MCPServer) -> Optional[Vulnerability]:
     """
     # Step 1 — confirm the server uses Bearer auth
     try:
-        status, _body, resp_headers = await http_post(
-            server.url, _PROBE_PAYLOAD, timeout=5.0
+        status, _body, resp_headers = await mcp_post(
+            server, _PROBE_PAYLOAD, timeout=5.0, authenticate=False
         )
     except Exception as e:
         logger.debug(f"Initial probe failed: {e}")
         return None
 
     if status not in (401, 403) and not _uses_bearer_auth(resp_headers):
-        # No auth or not Bearer — nothing to test
-        return None
-
-    uses_bearer = _uses_bearer_auth(resp_headers)
-    if not uses_bearer and status not in (401, 403):
-        return None
+        return skip("the server does not ask for bearer tokens")
 
     # Step 2 — probe with crafted JWTs
     for label, alg, secret in _PROBES:
@@ -126,8 +121,8 @@ async def check_jwt_auth(server: MCPServer) -> Optional[Vulnerability]:
         token = _make_jwt(header, _CLAIMS, secret)
 
         try:
-            probe_status, body, _h = await http_post(
-                server.url,
+            probe_status, body, _h = await mcp_post(
+                server,
                 _PROBE_PAYLOAD,
                 timeout=5.0,
                 headers={"Authorization": f"Bearer {token}"},
@@ -136,7 +131,7 @@ async def check_jwt_auth(server: MCPServer) -> Optional[Vulnerability]:
             logger.debug(f"JWT probe error ({label}): {e}")
             continue
 
-        if probe_status == 200 and ("result" in body or "tools" in body):
+        if probe_status == 200 and "result" in parse_reply(body):
             severity = Severity.CRITICAL if "none" in label else Severity.HIGH
             return Vulnerability.create(
                 id="MCP-JWT-001",

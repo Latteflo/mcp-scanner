@@ -8,15 +8,13 @@ import inspect
 import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import List, Optional, Type, Dict, Any
+from typing import Any, Dict, List, Optional
 
 # Fix imports for when running as script
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from models import MCPServer, Vulnerability
-from utils.logger import get_logger
-
-logger = get_logger("plugins")
+from checks.registry import Check
 
 
 class SecurityCheckPlugin(ABC):
@@ -60,121 +58,56 @@ class SecurityCheckPlugin(ABC):
         }
 
 
+class PluginError(Exception):
+    """A plugin could not be loaded."""
+
+
 class PluginManager:
-    """Manages security check plugins"""
-    
-    def __init__(self, plugin_dir: Optional[Path] = None):
-        """
-        Initialize plugin manager
-        
-        Args:
-            plugin_dir: Directory containing plugin files
-        """
+    """
+    Loads security check plugins from a directory.
+
+    Loading a plugin runs its code, so the scanner only does this for a directory
+    the user names with --plugin-dir. A plugin that does not load is an error:
+    silently leaving out a check the user asked for would look like a pass.
+    """
+
+    def __init__(self, plugin_dir: Path):
+        self.plugin_dir = Path(plugin_dir)
         self.plugins: List[SecurityCheckPlugin] = []
-        self.plugin_dir = plugin_dir or Path("plugins")
-        self.plugin_classes: Dict[str, Type[SecurityCheckPlugin]] = {}
-    
-    def load_plugins(self):
-        """Load all plugins from plugin directory"""
-        if not self.plugin_dir.exists():
-            logger.warning(f"Plugin directory not found: {self.plugin_dir}")
-            self.plugin_dir.mkdir(parents=True, exist_ok=True)
-            return
-        
-        logger.info(f"Loading plugins from {self.plugin_dir}")
-        
-        # Add plugin directory to path
-        sys.path.insert(0, str(self.plugin_dir))
-        
-        # Load all .py files
-        for plugin_file in self.plugin_dir.glob("*.py"):
-            if plugin_file.name.startswith("_"):
-                continue
-            
-            try:
-                self._load_plugin_file(plugin_file)
-            except Exception as e:
-                logger.error(f"Failed to load plugin {plugin_file.name}: {str(e)}")
-        
-        logger.info(f"Loaded {len(self.plugins)} plugins")
-    
-    def _load_plugin_file(self, plugin_file: Path):
-        """Load a single plugin file"""
-        module_name = plugin_file.stem
-        
+
+    def load_plugins(self) -> None:
+        """Load every plugin class from the .py files in the directory."""
+        if not self.plugin_dir.is_dir():
+            raise PluginError(f"plugin directory not found: {self.plugin_dir}")
+        for path in sorted(self.plugin_dir.glob("*.py")):
+            if not path.name.startswith("_"):
+                self.plugins += self._load_file(path)
+        if not self.plugins:
+            raise PluginError(f"no plugins found in {self.plugin_dir}")
+
+    @staticmethod
+    def _load_file(path: Path) -> List[SecurityCheckPlugin]:
+        name = f"mcp_scanner_plugin_{path.stem}"
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
         try:
-            # Import the module
-            spec = importlib.util.spec_from_file_location(module_name, plugin_file)
-            module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            
-            # Find plugin classes
-            for name, obj in inspect.getmembers(module):
-                if (inspect.isclass(obj) and 
-                    issubclass(obj, SecurityCheckPlugin) and 
-                    obj is not SecurityCheckPlugin):
-                    
-                    # Instantiate plugin
-                    plugin = obj()
-                    self.plugins.append(plugin)
-                    self.plugin_classes[plugin.name] = obj
-                    
-                    logger.info(f"✓ Loaded plugin: {plugin.name} v{plugin.version}")
-        
+            return [
+                cls()
+                for _, cls in inspect.getmembers(module, inspect.isclass)
+                if issubclass(cls, SecurityCheckPlugin)
+                and cls.__module__ == name
+                and not inspect.isabstract(cls)
+            ]
         except Exception as e:
-            logger.error(f"Error loading {plugin_file}: {str(e)}")
-            raise
-    
-    async def run_all_checks(self, server: MCPServer) -> List[Vulnerability]:
-        """
-        Run all plugin checks on a server
-        
-        Args:
-            server: MCP server to check
-            
-        Returns:
-            List of vulnerabilities found
-        """
-        vulnerabilities = []
-        
-        for plugin in self.plugins:
-            if not plugin.enabled:
-                continue
-            
-            try:
-                logger.debug(f"Running plugin: {plugin.name}")
-                vuln = await plugin.check(server)
-                
-                if vuln:
-                    vulnerabilities.append(vuln)
-                    logger.info(f"Plugin '{plugin.name}' found: {vuln.title}")
-            
-            except Exception as e:
-                logger.error(f"Plugin '{plugin.name}' error: {str(e)}")
-        
-        return vulnerabilities
-    
-    def get_plugin(self, name: str) -> Optional[SecurityCheckPlugin]:
-        """Get plugin by name"""
-        for plugin in self.plugins:
-            if plugin.name == name:
-                return plugin
-        return None
-    
-    def enable_plugin(self, name: str):
-        """Enable a plugin"""
-        plugin = self.get_plugin(name)
-        if plugin:
-            plugin.enabled = True
-            logger.info(f"Enabled plugin: {name}")
-    
-    def disable_plugin(self, name: str):
-        """Disable a plugin"""
-        plugin = self.get_plugin(name)
-        if plugin:
-            plugin.enabled = False
-            logger.info(f"Disabled plugin: {name}")
-    
-    def list_plugins(self) -> List[Dict[str, Any]]:
-        """List all loaded plugins"""
-        return [plugin.get_info() for plugin in self.plugins]
+            raise PluginError(f"{path.name}: {type(e).__name__}: {e}") from e
+
+    def as_checks(self) -> List[Check]:
+        """The enabled plugins in the form the analyzer runs."""
+        return [
+            Check(f"plugin:{p.name}", p.name, (), "", p.check, static=True)
+            for p in self.plugins
+            if p.enabled
+        ]

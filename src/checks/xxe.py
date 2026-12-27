@@ -29,7 +29,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
 
 logger = get_logger("xxe")
@@ -103,7 +103,9 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                 continue
 
         for label, payload, confirmation in _XXE_PAYLOADS:
-            args = {p: payload for p in xml_params}
+            args = tool_arguments(server, tool, payload, xml_params)
+            if args is None:
+                break
             request = {
                 "jsonrpc": "2.0",
                 "method": "tools/call",
@@ -111,8 +113,8 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                 "id": 1,
             }
             try:
-                _status, body, _headers = await http_post(server.url, request, timeout=6.0)
-                if confirmation in body:
+                _status, body, _headers = await mcp_post(server, request, timeout=6.0)
+                if confirmation in strip_echo(body, payload):
                     return Vulnerability.create(
                         id="MCP-INJ-007",
                         title=f"XML External Entity (XXE) Injection ({label})",
@@ -137,7 +139,7 @@ async def check_xxe(server: MCPServer) -> Optional[Vulnerability]:
                         evidence=[
                             f"Vulnerable tool: {tool}",
                             f"Attack type: {label}",
-                            f"Confirmation: entity output found in response",
+                            "Confirmation: entity output found in response",
                         ],
                         affected_component=f"Tool: {tool}",
                         cwe_id="CWE-611",

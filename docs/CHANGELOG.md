@@ -3,6 +3,36 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- Scans servers built with the official MCP SDK, over Streamable HTTP (protocol 2026-07-28 and earlier) and HTTP+SSE. Previously the scanner could not connect to them
+- `--stdio` scans servers that run as a local command, with `--env` for their variables
+- `--token`, `--active`, `--insecure` and `--plugin-dir`; `--token`, `--active` and `--insecure` are also in the dashboard
+- Every report shows which checks were skipped or failed, and why
+- GitHub Action with inputs; tests that scan real servers
+
+### Changed
+- Tools that may change something are only called with `--active`
+- Exit code 3 now covers every incomplete scan, also for `compliance`; Ctrl-C exits with 130
+- Compliance controls whose checks did not run are "not tested" instead of passing
+- `--plugin-dir` is required to run plugins
+- The demo server listens on localhost only, unless `MCP_HOST` is set
+- Installed as the package `mcp_scanner`; dependencies are declared and unused ones are gone
+
+### Fixed
+- The LICENSE file was GPLv2 although the project is MIT licensed
+- Text from a scanned server could run scripts in the dashboard and HTML reports
+- Web pages that are not MCP servers were reported as vulnerable ones
+- Findings based only on a server repeating the scanner's own input
+- Prompt injection and tool chaining findings based on parts of words or on file parameters
+- The ReDoS check could pass a vulnerable server that was briefly busy
+- `compliance --framework` was ignored; the dashboard ran different checks from the CLI
+- The installed package lacked its entry point; the Docker images did not work
+
+### Removed
+- `discover` command and the unused configuration module
+
 ## [0.3.0] - 2026-03-29
 
 ### Added

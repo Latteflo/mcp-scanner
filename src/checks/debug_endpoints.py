@@ -16,7 +16,6 @@ MCP-DEBUG-001  Exposed Debug or Admin Endpoints
 import sys
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urljoin, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
@@ -73,7 +72,7 @@ _HIT_STATUSES = {200, 201, 301, 302, 401, 403}
 
 async def check_debug_endpoints(server: MCPServer) -> Optional[Vulnerability]:
     """Probe common debug/admin paths and report any that appear active."""
-    base = server.url.rstrip("/")
+    base = server.origin
     found: list[tuple[str, str, int]] = []  # (path, label, status)
 
     for path, label, hints in _DEBUG_PATHS:

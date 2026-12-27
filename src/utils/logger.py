@@ -4,12 +4,13 @@ Provides colored console output and file logging
 """
 
 import logging
-import sys
 from pathlib import Path
 from typing import Optional
 
 from rich.console import Console
 from rich.logging import RichHandler
+
+from .text import printable
 
 console = Console()
 
@@ -29,7 +30,7 @@ class ScannerLogger:
         console_handler = RichHandler(
             console=console,
             rich_tracebacks=True,
-            tracebacks_show_locals=True,
+            tracebacks_show_locals=False,
         )
         console_handler.setLevel(logging.DEBUG)
         
@@ -52,23 +53,23 @@ class ScannerLogger:
     
     def debug(self, message: str):
         """Log debug message"""
-        self.logger.debug(message)
+        self.logger.debug(printable(message))
     
     def info(self, message: str):
         """Log info message"""
-        self.logger.info(message)
+        self.logger.info(printable(message))
     
     def warning(self, message: str):
         """Log warning message"""
-        self.logger.warning(message)
+        self.logger.warning(printable(message))
     
     def error(self, message: str):
         """Log error message"""
-        self.logger.error(message)
+        self.logger.error(printable(message))
     
     def critical(self, message: str):
         """Log critical message"""
-        self.logger.critical(message)
+        self.logger.critical(printable(message))
 
 
 def setup_logger(

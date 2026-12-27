@@ -28,7 +28,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post
 from utils.logger import get_logger
 
 logger = get_logger("resource_traversal")
@@ -76,7 +76,7 @@ def _traversal_variants(uri: str) -> list[str]:
     return variants
 
 
-async def _read_resource(server_url: str, uri: str) -> str | None:
+async def _read_resource(server: MCPServer, uri: str) -> str | None:
     """Call resources/read with the given URI; return body text or None on error."""
     request = {
         "jsonrpc": "2.0",
@@ -85,7 +85,7 @@ async def _read_resource(server_url: str, uri: str) -> str | None:
         "id": 1,
     }
     try:
-        _status, body, _headers = await http_post(server_url, request, timeout=5.0)
+        _status, body, _headers = await mcp_post(server, request, timeout=5.0)
         return body
     except Exception as e:
         logger.debug(f"resources/read error for {uri!r}: {e}")
@@ -103,7 +103,7 @@ async def check_resource_traversal(server: MCPServer) -> Optional[Vulnerability]
     # Test traversal variants of discovered resources
     for resource_uri in server.resources:
         for variant in _traversal_variants(resource_uri):
-            body = await _read_resource(server.url, variant)
+            body = await _read_resource(server, variant)
             if body and _has_system_content(body):
                 hitting_uri = variant
                 break
@@ -113,7 +113,7 @@ async def check_resource_traversal(server: MCPServer) -> Optional[Vulnerability]
     # Test standalone payloads regardless of discovered resources
     if not hitting_uri:
         for uri in _STANDALONE_URIS:
-            body = await _read_resource(server.url, uri)
+            body = await _read_resource(server, uri)
             if body and _has_system_content(body):
                 hitting_uri = uri
                 break

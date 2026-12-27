@@ -28,12 +28,14 @@ Three checks are implemented:
     content the tool returns.
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Optional, List
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
+from utils.safety import words
 from utils.logger import get_logger
 
 logger = get_logger("ai_specific")
@@ -112,6 +114,11 @@ _INDIRECT_INJECTION_URL_PARAMS = {
     "url", "uri", "endpoint", "link", "href", "source", "feed",
     "remote", "fetch_url", "target_url", "webhook",
 }
+# Tools with a file parameter that do not hand its content to the model
+_RETURNS_NO_CONTENT = {"write", "create", "delete", "remove", "move", "rename", "list"}
+# These can just as well be a file or a name, so something else has to mention the web.
+_AMBIGUOUS_URL_PARAMS = {"source", "remote", "feed", "link", "endpoint"}
+_MENTIONS_WEB = re.compile(r"\b(urls?|uris?|https?|web|website|webpage|rss)\b", re.IGNORECASE)
 _INDIRECT_INJECTION_FILE_PARAMS = {
     "path", "file", "filepath", "filename", "file_path", "document",
 }
@@ -324,9 +331,13 @@ async def check_indirect_injection_risk(server: MCPServer) -> Optional[Vulnerabi
 
         for param_name in properties:
             param_lower = param_name.lower()
-            if param_lower in _INDIRECT_INJECTION_URL_PARAMS:
+            if param_lower in _INDIRECT_INJECTION_URL_PARAMS and _takes_url(
+                server, tool_name, param_lower, properties[param_name]
+            ):
                 url_risk.append({"tool": tool_name, "param": param_name})
-            elif param_lower in _INDIRECT_INJECTION_FILE_PARAMS:
+            elif param_lower in _INDIRECT_INJECTION_FILE_PARAMS and not (
+                _RETURNS_NO_CONTENT.intersection(words(tool_name))
+            ):
                 file_risk.append({"tool": tool_name, "param": param_name})
 
     # Also check tool names if we have no schemas — tools named 'fetch_url',
@@ -392,6 +403,20 @@ async def check_indirect_injection_risk(server: MCPServer) -> Optional[Vulnerabi
 # ──────────────────────────────────────────────────────────────────────────────
 # Internal helpers
 # ──────────────────────────────────────────────────────────────────────────────
+
+def _takes_url(server: MCPServer, tool: str, param: str, definition: object) -> bool:
+    """Whether a parameter that may be named after a URL really holds one."""
+    if param not in _AMBIGUOUS_URL_PARAMS:
+        return True
+    details = definition if isinstance(definition, dict) else {}
+    hints = (
+        tool.replace("_", " "),
+        server.tool_descriptions.get(tool, ""),
+        details.get("description", ""),
+        details.get("format", ""),
+    )
+    return any(_MENTIONS_WEB.search(str(hint)) for hint in hints)
+
 
 def _extract_snippet(text: str, pattern: str, context: int = 60) -> str:
     """Return a short snippet of `text` centred around `pattern`."""

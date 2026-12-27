@@ -1,68 +1,58 @@
 # Usage Guide
 
-## Installation
-
-### Quick Install
-```bash
-git clone https://github.com/Latteflo/mpc-security-scanner.git
-cd mpc-security-scanner
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+See the [README](../README.md) for installation, options and exit codes.
 
 ## Basic Usage
 
 ### Scan a Single Server
 ```bash
-python src/main.py scan --target http://example.com:3000
+mcp-scanner scan --target http://example.com:3000
 ```
 
 ### Generate Different Report Formats
 
 **Terminal Output (default):**
 ```bash
-python src/main.py scan --target http://example.com:3000 --format terminal
+mcp-scanner scan --target http://example.com:3000 --format terminal
 ```
 
 **JSON Report:**
 ```bash
-python src/main.py scan --target http://example.com:3000 --format json --output reports/scan.json
+mcp-scanner scan --target http://example.com:3000 --format json --output reports/scan.json
 ```
 
 **HTML Report:**
 ```bash
-python src/main.py scan --target http://example.com:3000 --format html --output reports/scan.html
+mcp-scanner scan --target http://example.com:3000 --format html --output reports/scan.html
 ```
 
 ### List Available Checks
 ```bash
-python src/main.py checks
+mcp-scanner checks
 ```
 
 ### Verbose Mode
 ```bash
-python src/main.py scan --target http://example.com:3000 --verbose
+mcp-scanner scan --target http://example.com:3000 --verbose
 ```
 
-## Demo Mode
+## Demo
 
-Test the scanner without a real server:
 ```bash
-python test_scanner.py
-xdg-open reports/demo_scan.html
+python examples/vulnerable_server_http.py &
+mcp-scanner scan --target http://localhost:3000 --active
 ```
 
 ## Advanced Usage
 
 ### Scanning HTTPS Servers
 ```bash
-python src/main.py scan --target https://secure.example.com:443
+mcp-scanner scan --target https://secure.example.com:443
 ```
 
 ### Custom Output Location
 ```bash
-python src/main.py scan --target http://example.com:3000 \
+mcp-scanner scan --target http://example.com:3000 \
   --format html \
   --output /path/to/custom/report.html
 ```
@@ -84,9 +74,14 @@ python src/main.py scan --target http://example.com:3000 \
 ## Troubleshooting
 
 ### "Could not connect to MCP server"
-- Verify the server is running
-- Check firewall rules
-- Ensure correct URL format
+The line below the message says why. Common cases:
+- **connection failed**: the server is not running, or the host or port is wrong
+- **certificate**: use `--insecure` if you trust the server
+- no MCP server at this address: add the path of the endpoint, such as `/mcp`
+
+### Many checks are skipped
+- "needs --active": the check would call tools that may change something. Use `--active` on a test instance
+- a login is needed: pass `--token` or set `MCP_TOKEN`
 
 ### "Permission denied"
 - Check file permissions on reports directory
@@ -94,44 +89,12 @@ python src/main.py scan --target http://example.com:3000 \
 
 ### Import errors
 - Ensure virtual environment is activated
-- Run `pip install -r requirements.txt`
+- Run `pip install -e .`
 
-## New Features (v0.2.0)
+## PDF Reports
 
-### PDF Reports
-
-Generate professional PDF security reports:
 ```bash
-python src/main.py scan --target http://example.com:3000 \
-  --format pdf \
-  --output compliance_report.pdf
+mcp-scanner scan --target http://example.com:3000 --format pdf --output report.pdf
 ```
 
-PDF reports include:
-- Executive summary with risk score
-- Detailed vulnerability findings
-- Color-coded severity levels
-- Remediation guidance
-- CWE/CVSS references
-
-### Advanced Security Checks
-
-**Test for SQL Injection:**
-```bash
-# Automatically tests SQL-related tools
-python src/main.py scan --target http://example.com:3000
-```
-
-**Test for Command Injection:**
-```bash
-# Automatically tests command execution tools
-python src/main.py scan --target http://example.com:3000
-```
-
-**Test for Path Traversal:**
-```bash
-# Automatically tests file access tools
-python src/main.py scan --target http://example.com:3000
-```
-
-All checks run automatically during a scan!
+Contains a summary with a risk score, every finding with its remediation, and a table of what was tested.

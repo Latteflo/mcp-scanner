@@ -22,7 +22,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post, http_get
+from utils import mcp_post
 from utils.logger import get_logger
 
 logger = get_logger("error_disclosure")
@@ -93,7 +93,7 @@ async def check_error_disclosure(server: MCPServer) -> Optional[Vulnerability]:
 
     for payload in _BAD_PAYLOADS:
         try:
-            _status, text, _headers = await http_post(server.url, payload, timeout=5.0)
+            _status, text, _headers = await mcp_post(server, payload, timeout=5.0)
             text_lower = text.lower()
 
             hits = [

@@ -5,7 +5,6 @@ ISO 27001, NIST CSF, NIST 800-53, MITRE ATT&CK, PCI DSS, SOC2
 
 from enum import Enum
 from dataclasses import dataclass
-from typing import List, Dict, Optional
 
 
 class ComplianceFramework(str, Enum):
@@ -191,13 +190,6 @@ NIST_CSF_CONTROLS = {
 
 # NIST 800-53 Rev 5
 NIST_800_53_CONTROLS = {
-    "IA-2": FrameworkControl(
-        id="IA-2",
-        name="Identification and Authentication (Organizational Users)",
-        description="Uniquely identify and authenticate organizational users and associate that unique identification with processes",
-        framework=ComplianceFramework.NIST_800_53,
-        category="Identification and Authentication"
-    ),
     "IA-2": FrameworkControl(
         id="IA-2",
         name="Identification and Authentication",

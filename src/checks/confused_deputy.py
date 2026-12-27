@@ -35,7 +35,8 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post
+from utils.safety import words
 from utils.logger import get_logger
 
 logger = get_logger("confused_deputy")
@@ -54,19 +55,25 @@ _WRITE_KEYWORDS = [
 ]
 
 
-def _classify(tool_name: str) -> str | None:
-    name = tool_name.lower()
-    if any(kw in name for kw in _WRITE_KEYWORDS):
-        return "write"
-    if any(kw in name for kw in _READ_KEYWORDS):
-        return "read"
+def _classify(server: MCPServer, tool: str) -> str | None:
+    """
+    "read" or "write", by the first word of the name that says so.
+
+    Whole words only, and the first one: "get_message" reads a message.
+    """
+    for word in words(tool):
+        if word in _READ_KEYWORDS:
+            return "read"
+        if word in _WRITE_KEYWORDS:
+            read_only = (server.tool_annotations.get(tool) or {}).get("readOnlyHint")
+            return None if read_only else "write"
     return None
 
 
 def _find_dangerous_pairs(server: MCPServer) -> list[tuple[str, str]]:
     """Return (read_tool, write_tool) pairs on the same unauthenticated server."""
-    read_tools = [t for t in server.tools if _classify(t) == "read"]
-    write_tools = [t for t in server.tools if _classify(t) == "write"]
+    read_tools = [t for t in server.tools if _classify(server, t) == "read"]
+    write_tools = [t for t in server.tools if _classify(server, t) == "write"]
     # Only flag when auth is absent — with auth the risk is lower
     if server.has_authentication:
         return []
@@ -82,7 +89,7 @@ async def _can_call_write_tool(server: MCPServer, tool: str) -> bool:
         "id": 1,
     }
     try:
-        status, _body, _headers = await http_post(server.url, request, timeout=5.0)
+        status, _body, _headers = await mcp_post(server, request, timeout=5.0)
         return status not in (401, 403)
     except Exception:
         return False
@@ -109,7 +116,7 @@ async def check_confused_deputy(server: MCPServer) -> Optional[Vulnerability]:
     examples = confirmed_pairs[:3]
     evidence = [
         f"Server: {server.url}",
-        f"Authentication required: {server.has_authentication}",
+        *([] if server.command else [f"Authentication required: {server.has_authentication}"]),
         f"{len(confirmed_pairs)} dangerous read→write tool pair(s) found:",
     ] + [f"  {r} → {w}" for r, w in examples]
 
@@ -118,7 +125,7 @@ async def check_confused_deputy(server: MCPServer) -> Optional[Vulnerability]:
         title="Confused Deputy / Tool Chaining Abuse Risk",
         description=(
             f"The server at {server.url} exposes {len(confirmed_pairs)} read/write "
-            "tool pair(s) without authentication. An LLM using this server can be "
+            f"tool pair(s){'' if server.command else ' without authentication'}. An LLM using this server can be "
             "manipulated via a confused deputy attack: adversarial content returned "
             "by a read-type tool (fetch, search, browse) contains instructions that "
             "cause the LLM to call a write-type tool (send, delete, execute) on the "

@@ -23,7 +23,6 @@ MCP-HDR-001  Missing HTTP Security Headers
 import sys
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
@@ -68,7 +67,7 @@ _HTTPS_ONLY_HEADERS = {"strict-transport-security"}
 async def check_security_headers(server: MCPServer) -> Optional[Vulnerability]:
     """Check for missing HTTP security headers on the server's base URL."""
     try:
-        _status, _body, headers = await http_get(server.url, timeout=5.0, verify_ssl=False)
+        _status, _body, headers = await http_get(server.endpoint, timeout=5.0, verify_ssl=False)
     except (ConnectionError, TimeoutError) as e:
         logger.debug(f"Could not fetch headers from {server.url}: {e}")
         return None

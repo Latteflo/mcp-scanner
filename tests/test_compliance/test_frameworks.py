@@ -2,7 +2,6 @@
 Tests for Framework Definitions
 """
 
-import pytest
 import sys
 from pathlib import Path
 

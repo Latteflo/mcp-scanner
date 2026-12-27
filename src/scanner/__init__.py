@@ -3,12 +3,13 @@
 from .discovery import MCPDiscovery
 from .analyzer import SecurityAnalyzer
 from .reporter import ReportGenerator
-from .plugins import PluginManager, SecurityCheckPlugin
+from .plugins import PluginError, PluginManager, SecurityCheckPlugin
 
 __all__ = [
     "MCPDiscovery",
     "SecurityAnalyzer",
     "ReportGenerator",
+    "PluginError",
     "PluginManager",
     "SecurityCheckPlugin",
 ]

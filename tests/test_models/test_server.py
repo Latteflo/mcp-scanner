@@ -2,7 +2,6 @@
 Tests for MCPServer model
 """
 
-import pytest
 from src.models import MCPServer
 
 
@@ -42,7 +41,7 @@ def test_server_is_secure():
         has_authentication=False,
         has_encryption=False
     )
-    assert insecure.is_secure == False
+    assert not insecure.is_secure
     
     # Secure server
     secure = MCPServer(
@@ -50,7 +49,7 @@ def test_server_is_secure():
         has_authentication=True,
         has_encryption=True
     )
-    assert secure.is_secure == True
+    assert secure.is_secure
 
 
 def test_server_with_tools_and_resources():
