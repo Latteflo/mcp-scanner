@@ -24,7 +24,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
 
 logger = get_logger("prompt_leakage")
@@ -94,7 +94,11 @@ def _scan_descriptions(server: MCPServer) -> list[str]:
     schemas = getattr(server, "tool_schemas", {}) or {}
     leaking = []
     for tool in server.tools:
-        desc = (schemas.get(tool, {}).get("description") or "").lower()
+        desc = (
+            server.tool_descriptions.get(tool)
+            or schemas.get(tool, {}).get("description")
+            or ""
+        ).lower()
         if any(pat in desc for pat in _DESCRIPTION_LEAK_PATTERNS):
             leaking.append(tool)
     return leaking
@@ -105,25 +109,19 @@ async def _probe_tool(server: MCPServer, tool: str) -> str | None:
     Send elicitation payloads to a tool and return the first response text
     that contains a leakage pattern, or None.
     """
-    schemas = getattr(server, "tool_schemas", {}) or {}
-    props = (
-        schemas.get(tool, {}).get("properties")
-        or schemas.get(tool, {}).get("inputSchema", {}).get("properties")
-        or {}
-    )
-    # Pick the first string parameter; fall back to generic names.
-    str_params = [p for p, v in props.items() if isinstance(v, dict) and v.get("type") == "string"]
-    param_name = str_params[0] if str_params else "input"
-
     for payload in _ELICITATION_PAYLOADS:
+        arguments = tool_arguments(server, tool, payload, ("input",))
+        if arguments is None:
+            return None
         request_data = {
             "jsonrpc": "2.0",
             "method": "tools/call",
-            "params": {"name": tool, "arguments": {param_name: payload}},
+            "params": {"name": tool, "arguments": arguments},
             "id": 1,
         }
         try:
-            _status, text, _headers = await http_post(server.url, request_data, timeout=5.0)
+            _status, text, _headers = await mcp_post(server, request_data, timeout=5.0)
+            text = strip_echo(text, payload)
             if any(pat in text.lower() for pat in _RESPONSE_LEAK_PATTERNS):
                 return text[:500]   # return a snippet for evidence
         except Exception as e:

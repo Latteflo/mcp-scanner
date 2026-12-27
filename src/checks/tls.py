@@ -15,9 +15,11 @@ flagged by MCP-CRYPTO-001 (unencrypted connection) so there is nothing
 TLS-specific to report there.
 """
 
+import asyncio
 import ssl
 import socket
 import sys
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -25,6 +27,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
+from utils.probe import record_failure, skip
 from utils.logger import get_logger
 
 logger = get_logger("tls")
@@ -40,28 +43,41 @@ def _target_host_port(server: MCPServer) -> tuple[str, int] | None:
     return host, port
 
 
+def _handshake(host: str, port: int, timeout: float, ctx: ssl.SSLContext) -> dict:
+    with socket.create_connection((host, port), timeout=timeout) as raw:
+        with ctx.wrap_socket(raw, server_hostname=host) as tls:
+            return {"protocol": tls.version(), "cipher": tls.cipher(), "cert": tls.getpeercert()}
+
+
 def _get_cert_info(host: str, port: int, timeout: float = 5.0) -> dict | None:
     """
     Open a TLS connection and return cert + protocol info.
     Returns None if the connection fails entirely.
-    """
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE   # we inspect manually, don't abort on invalid certs
 
+    First connects the way a client should. Python hands out certificate details
+    only when it could verify them, so for a bad certificate the reason it was
+    refused is what we report. The second, lenient connection then finds out which
+    protocol version such a server speaks, including ones clients no longer allow.
+    """
+    verify_error = ""
     try:
-        with socket.create_connection((host, port), timeout=timeout) as raw:
-            with ctx.wrap_socket(raw, server_hostname=host) as tls:
-                return {
-                    "protocol": tls.version(),          # e.g. "TLSv1.2"
-                    "cipher": tls.cipher(),             # (name, protocol, bits)
-                    "cert": tls.getpeercert(binary_form=False),
-                }
-    except ssl.SSLError as e:
-        logger.debug(f"SSL error connecting to {host}:{port}: {e}")
-        return None
-    except (OSError, socket.timeout) as e:
-        logger.debug(f"Network error connecting to {host}:{port}: {e}")
+        return _handshake(host, port, timeout, ssl.create_default_context())
+    except ssl.SSLCertVerificationError as e:
+        verify_error = e.verify_message
+    except (ssl.SSLError, OSError) as e:
+        logger.debug(f"Strict TLS connection to {host}:{port} failed: {e}")
+
+    lenient = ssl.create_default_context()
+    lenient.check_hostname = False
+    lenient.verify_mode = ssl.CERT_NONE
+    lenient.set_ciphers("DEFAULT:@SECLEVEL=0")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        lenient.minimum_version = ssl.TLSVersion.TLSv1
+    try:
+        return {**_handshake(host, port, timeout, lenient), "verify_error": verify_error}
+    except (ssl.SSLError, OSError) as e:
+        record_failure(e)
         return None
 
 
@@ -76,11 +92,12 @@ async def check_tls(server: MCPServer) -> list[Vulnerability]:
     """
     target = _target_host_port(server)
     if target is None:
-        # Non-HTTPS — already covered by MCP-CRYPTO-001.
+        # Already covered by MCP-CRYPTO-001.
+        skip("the server does not use TLS")
         return []
 
     host, port = target
-    info = _get_cert_info(host, port)
+    info = await asyncio.to_thread(_get_cert_info, host, port)
     if info is None:
         return []
 
@@ -118,6 +135,8 @@ async def check_tls(server: MCPServer) -> list[Vulnerability]:
     # ── MCP-TLS-002: certificate issues ──────────────────────────────────────
     cert = info.get("cert") or {}
     cert_issues: list[str] = []
+    if info.get("verify_error"):
+        cert_issues.append(f"Certificate not trusted: {info['verify_error']}")
 
     # Expiry
     not_after_str = cert.get("notAfter", "")

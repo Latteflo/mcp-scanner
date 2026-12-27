@@ -30,7 +30,8 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, skip
+from utils.probe import required_arguments
 from utils.logger import get_logger
 
 logger = get_logger("redos")
@@ -87,21 +88,21 @@ def _worst_case_input(pattern: str, length: int = _REDOS_INPUT_LENGTH) -> str:
     return char * length + "!"
 
 
-async def _timed_call(server_url: str, tool: str, param: str, value: str) -> float:
+async def _timed_call(server: MCPServer, tool: str, param: str, value: str) -> float:
     """Return wall-clock seconds for a tool call, or inf on error."""
     request = {
         "jsonrpc": "2.0",
         "method": "tools/call",
-        "params": {"name": tool, "arguments": {param: value}},
+        "params": {"name": tool, "arguments": {**required_arguments(server, tool), param: value}},
         "id": 1,
     }
     t0 = time.monotonic()
     try:
         await asyncio.wait_for(
-            http_post(server_url, request, timeout=_PROBE_TIMEOUT_S),
+            mcp_post(server, request, timeout=_PROBE_TIMEOUT_S),
             timeout=_PROBE_TIMEOUT_S,
         )
-    except asyncio.TimeoutError:
+    except (asyncio.TimeoutError, TimeoutError):
         return time.monotonic() - t0
     except Exception:
         return 0.0
@@ -138,11 +139,18 @@ async def check_redos(server: MCPServer) -> Optional[Vulnerability]:
             logger.debug(f"Suspicious pattern in {tool}.{param}: {pattern!r} ({risk_label})")
 
             # Measure baseline
-            baseline = await _timed_call(server.url, tool, param, _BASELINE_INPUT)
+            # A successful probe ties up the server, so never do this unasked.
+            if not server.active_probing:
+                return skip(
+                    f"'{tool}.{param}' uses a pattern that may be slow; confirming it "
+                    "could block the server and needs --active"
+                )
+
+            baseline = await _timed_call(server, tool, param, _BASELINE_INPUT)
 
             # Measure worst-case
             worst = _worst_case_input(pattern)
-            attack_time = await _timed_call(server.url, tool, param, worst)
+            attack_time = await _timed_call(server, tool, param, worst)
 
             delay = attack_time - baseline
             if delay >= _DELAY_THRESHOLD_S:

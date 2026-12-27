@@ -35,7 +35,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post
 from utils.logger import get_logger
 
 logger = get_logger("confused_deputy")
@@ -82,7 +82,7 @@ async def _can_call_write_tool(server: MCPServer, tool: str) -> bool:
         "id": 1,
     }
     try:
-        status, _body, _headers = await http_post(server.url, request, timeout=5.0)
+        status, _body, _headers = await mcp_post(server, request, timeout=5.0)
         return status not in (401, 403)
     except Exception:
         return False

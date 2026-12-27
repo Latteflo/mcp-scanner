@@ -10,7 +10,7 @@ from typing import Optional
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, skip
 from utils.logger import get_logger
 
 logger = get_logger("rate_limiting")
@@ -44,10 +44,11 @@ async def check_rate_limiting(server: MCPServer) -> Optional[Vulnerability]:
         
         for i in range(num_requests):
             try:
-                status, text, headers = await http_post(
-                    server.url,
+                status, text, headers = await mcp_post(
+                    server,
                     request_data,
-                    timeout=5.0
+                    timeout=5.0,
+                    retry_rate_limit=False,
                 )
                 
                 if status in [429, 503]:
@@ -56,7 +57,7 @@ async def check_rate_limiting(server: MCPServer) -> Optional[Vulnerability]:
                 elif status == 200:
                     successful_requests += 1
                     
-            except asyncio.TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):
                 break
             except Exception:
                 break
@@ -126,6 +127,12 @@ async def check_rate_limiting(server: MCPServer) -> Optional[Vulnerability]:
                 cwe_id="CWE-770"
             )
         
+        if not rate_limited:
+            return skip(
+                f"only {successful_requests} of {num_requests} requests succeeded, "
+                "too few to judge"
+            )
+
         if rate_limited:
             logger.info(f"Rate limiting detected at {server.url}")
         

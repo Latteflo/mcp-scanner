@@ -34,8 +34,9 @@ async def check_cors_misconfiguration(server: MCPServer) -> Optional[Vulnerabili
         }
         
         status, text, response_headers = await http_get(
-            server.url,
+            server.endpoint,
             headers=headers,
+            verify_ssl=server.verify_ssl,
             timeout=10.0
         )
         

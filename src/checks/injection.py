@@ -3,6 +3,7 @@ Input Validation and Injection Attack Checks
 Tests for SQL injection, command injection, and path traversal
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Optional, List
@@ -10,7 +11,7 @@ from typing import Optional, List
 # Fix imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import looks_mutating, mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
 
 logger = get_logger("injection")
@@ -31,14 +32,12 @@ async def check_sql_injection(server: MCPServer) -> Optional[Vulnerability]:
     if not server.tools:
         return None
 
-    # SQL injection test payloads — chosen to trigger syntax errors in MySQL,
-    # PostgreSQL, and SQLite without causing destructive side-effects
+    # Unbalanced quotes: enough to break a concatenated query in any database.
+    # Nothing here is valid SQL, because a payload that runs could also delete.
+    # In particular no "OR 1=1", which would widen an UPDATE or DELETE.
     sql_payloads = [
-        "' OR '1'='1",
-        "'; DROP TABLE users--",
-        "1' UNION SELECT NULL--",
-        "admin'--",
-        "' OR 1=1--",
+        "mcp-scanner'",
+        "mcp-scanner\"'",
     ]
 
     # Substrings that indicate a tool likely accepts SQL as input.
@@ -62,33 +61,38 @@ async def check_sql_injection(server: MCPServer) -> Optional[Vulnerability]:
         "syntax error",
         "unclosed quotation",
         "quoted string not properly terminated",
-        "ora-",          # Oracle errors
+        "unterminated quoted string",  # PostgreSQL
+        "unrecognized token",  # SQLite
         "pg::syntaxerror",  # PostgreSQL via pg gem
     ]
 
     for tool in sql_tools:
-        for payload in sql_payloads[:2]:  # two payloads is enough to confirm
+        for payload in sql_payloads:
+            arguments = tool_arguments(
+                server, tool, payload, ("query", "sql", "input", "search")
+            )
+            if arguments is None:
+                break
             try:
                 request_data = {
                     "jsonrpc": "2.0",
                     "method": "tools/call",
                     "params": {
                         "name": tool,
-                        "arguments": {
-                            "query": payload,
-                            "input": payload,
-                            "search": payload,
-                        },
+                        "arguments": arguments,
                     },
                     "id": 1,
                 }
 
-                status, text, _ = await http_post(server.url, request_data, timeout=5.0)
+                status, text, _ = await mcp_post(server, request_data, timeout=5.0)
 
                 # Only flag when the server leaks an actual database error.
                 # A 500 response alone is not enough — the body must contain
                 # recognisable DB error text.
-                if any(indicator in text.lower() for indicator in sql_error_indicators):
+                reply = strip_echo(text, payload).lower()
+                if any(indicator in reply for indicator in sql_error_indicators) or re.search(
+                    r"\bora-\d{5}\b", reply
+                ):
                     return Vulnerability.create(
                         id="MCP-INJ-001",
                         title="SQL Injection Vulnerability Detected",
@@ -146,12 +150,13 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
     if not server.tools:
         return None
 
+    # Each payload asks the shell for a product. The product itself is not in the
+    # payload, so it can only come back if a shell really evaluated it.
     cmd_payloads = [
-        "; ls -la",
-        "| whoami",
-        "&& cat /etc/passwd",
-        "`id`",
-        "$(uname -a)",
+        "test; echo $((7919*7907))",
+        "test && echo $((7919*7907))",
+        "$(echo $((7919*7907)))",
+        "'; echo $((7919*7907)); '",
     ]
 
     # More specific than before: "run" alone matched too broadly
@@ -166,40 +171,31 @@ async def check_command_injection(server: MCPServer) -> Optional[Vulnerability]:
     if not cmd_tools:
         return None
 
-    # These strings only appear in real command output — not in normal API responses
-    cmd_output_indicators = [
-        "root:",       # /etc/passwd or `id` output
-        "uid=",        # id(1) output
-        "gid=",        # id(1) output
-        "/bin/",       # shell path in listings
-        "/usr/",       # common directory in listings
-        "linux",       # uname output
-        "darwin",      # uname on macOS
-    ]
+    # The product, or the output of id(1).
+    executed = re.compile(rf"{7919 * 7907}|\b[ug]id=\d+")
 
     for tool in cmd_tools:
-        for payload in cmd_payloads[:2]:
+        for payload in cmd_payloads:
+            arguments = tool_arguments(
+                server, tool, payload, ("command", "cmd", "input")
+            )
+            if arguments is None:
+                break
             try:
                 request_data = {
                     "jsonrpc": "2.0",
                     "method": "tools/call",
                     "params": {
                         "name": tool,
-                        "arguments": {
-                            "command": f"echo test{payload}",
-                            "cmd": f"test{payload}",
-                            "input": payload,
-                        },
+                        "arguments": arguments,
                     },
                     "id": 1,
                 }
 
-                status, text, _ = await http_post(server.url, request_data, timeout=5.0)
+                status, text, _ = await mcp_post(server, request_data, timeout=5.0)
 
                 # Only flag on confirmed execution evidence.
-                # "Linux" appearing in a normal response body is unusual but
-                # possible; we accept that rare false negative over a false positive.
-                if any(indicator in text for indicator in cmd_output_indicators):
+                if executed.search(text):
                     return Vulnerability.create(
                         id="MCP-INJ-003",
                         title="Command Injection Vulnerability Detected",
@@ -264,11 +260,14 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
         "%2e%2e%2f%2e%2e%2fetc%2fpasswd",
     ]
 
-    file_tool_keywords = ["file", "read", "write", "path", "document", "upload", "download"]
+    file_tool_keywords = ["file", "read", "path", "document", "download"]
 
+    # Only tools that read. Pointing a write tool at /etc/passwd could destroy it,
+    # and it would not return the content that proves the flaw.
     file_tools = [
         tool for tool in server.tools
         if any(kw in tool.lower() for kw in file_tool_keywords)
+        and not looks_mutating(server, tool)
     ]
 
     if not file_tools:
@@ -286,22 +285,23 @@ async def check_path_traversal(server: MCPServer) -> Optional[Vulnerability]:
 
     for tool in file_tools:
         for payload in path_payloads:
+            arguments = tool_arguments(
+                server, tool, payload, ("path", "file", "filename", "file_path", "filepath")
+            )
+            if arguments is None:
+                break
             try:
                 request_data = {
                     "jsonrpc": "2.0",
                     "method": "tools/call",
                     "params": {
                         "name": tool,
-                        "arguments": {
-                            "path": payload,
-                            "file": payload,
-                            "filename": payload,
-                        },
+                        "arguments": arguments,
                     },
                     "id": 1,
                 }
 
-                status, text, _ = await http_post(server.url, request_data, timeout=5.0)
+                status, text, _ = await mcp_post(server, request_data, timeout=5.0)
 
                 if any(indicator in text for indicator in system_file_indicators):
                     return Vulnerability.create(

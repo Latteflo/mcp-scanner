@@ -31,7 +31,8 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post
+from utils.probe import required_arguments
 from utils.logger import get_logger
 
 logger = get_logger("tool_dos")
@@ -65,11 +66,11 @@ async def check_tool_dos(server: MCPServer) -> Optional[Vulnerability]:
         request = {
             "jsonrpc": "2.0",
             "method": "tools/call",
-            "params": {"name": tool, "arguments": {}},
+            "params": {"name": tool, "arguments": required_arguments(server, tool)},
             "id": 1,
         }
         try:
-            _status, body, _headers = await http_post(server.url, request, timeout=8.0)
+            _status, body, _headers = await mcp_post(server, request, timeout=8.0)
             size = len(body.encode("utf-8", errors="replace"))
 
             if size > worst_size:

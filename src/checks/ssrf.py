@@ -25,7 +25,7 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import Vulnerability, Severity, MCPServer
-from utils import http_post
+from utils import mcp_post, strip_echo, tool_arguments
 from utils.logger import get_logger
 
 logger = get_logger("ssrf")
@@ -54,18 +54,14 @@ _SSRF_HIT_INDICATORS = [
     "instance-type",
     "security-credentials",
     # GCP metadata
-    "computeMetadata",
+    "computemetadata",
     "google-internal",
-    # Localhost / loopback response artefacts
-    "127.0.0.1",
-    "localhost",
 ]
 
 # Strings in error messages that reveal the server attempted the connection
-# (i.e. the request left the process, even if it was refused).
+# (i.e. the request left the process, even if it was refused). The address itself
+# is no evidence: a server that blocks the request may well name what it blocked.
 _SSRF_ATTEMPT_INDICATORS = [
-    "169.254.169.254",
-    "metadata.google.internal",
     "connection refused",
     "connection timed out",
     "no route to host",
@@ -97,7 +93,9 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
                 continue
 
         for probe in _SSRF_PROBES:
-            args = {p: probe for p in url_params}
+            args = tool_arguments(server, tool, probe, url_params)
+            if args is None:
+                break
             request_data = {
                 "jsonrpc": "2.0",
                 "method": "tools/call",
@@ -106,8 +104,8 @@ async def check_ssrf(server: MCPServer) -> Optional[Vulnerability]:
             }
 
             try:
-                _status, text, _headers = await http_post(server.url, request_data, timeout=6.0)
-                text_lower = text.lower()
+                _status, text, _headers = await mcp_post(server, request_data, timeout=6.0)
+                text_lower = strip_echo(text, probe).lower()
 
                 # Confirmed: server returned content from the internal target.
                 if any(ind in text_lower for ind in _SSRF_HIT_INDICATORS):

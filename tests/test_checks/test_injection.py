@@ -40,7 +40,7 @@ async def test_sql_injection_confirmed_by_error_message():
     # Real-world MySQL error message in the response body
     mock_response = (500, "you have an error in your sql syntax near '1'='1'", {})
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_sql_injection(server)
 
     assert vuln is not None
@@ -62,7 +62,7 @@ async def test_sql_tool_with_clean_response_returns_none():
     # Server returns a normal, clean response — no SQL error in sight
     mock_response = (200, '{"results": []}', {})
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_sql_injection(server)
 
     assert vuln is None
@@ -78,7 +78,7 @@ async def test_sql_no_matching_tools_skips_http():
     """
     server = make_server(tools=["list_users", "get_profile"])
 
-    with patch("src.checks.injection.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_sql_injection(server)
 
     assert vuln is None
@@ -102,7 +102,7 @@ async def test_sql_connection_error_returns_none():
     """
     server = make_server(tools=["query_data"])
 
-    with patch("src.checks.injection.http_post", side_effect=ConnectionError("refused")):
+    with patch("src.checks.injection.mcp_post", side_effect=ConnectionError("refused")):
         vuln = await check_sql_injection(server)
 
     assert vuln is None
@@ -119,7 +119,7 @@ async def test_command_injection_confirmed_by_uid_output():
     # The `id` command ran and its output leaked back in the response
     mock_response = (200, "uid=0(root) gid=0(root) groups=0(root)", {})
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_command_injection(server)
 
     assert vuln is not None
@@ -138,7 +138,7 @@ async def test_command_tool_with_clean_response_returns_none():
     server = make_server(tools=["execute_task"])
     mock_response = (200, '{"status": "ok", "output": "task completed"}', {})
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_command_injection(server)
 
     assert vuln is None
@@ -151,7 +151,7 @@ async def test_command_no_matching_tools_skips_http():
     # 'execute', 'exec', 'command', 'shell', 'system' are retained.
     server = make_server(tools=["list_files", "read_config"])
 
-    with patch("src.checks.injection.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_command_injection(server)
 
     assert vuln is None
@@ -179,7 +179,7 @@ async def test_path_traversal_confirmed_by_passwd_content():
         {},
     )
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_path_traversal(server)
 
     assert vuln is not None
@@ -199,7 +199,7 @@ async def test_file_tool_access_denied_returns_none():
     # Server enforces access control and returns 403
     mock_response = (403, '{"error": "access denied: path outside allowed directory"}', {})
 
-    with patch("src.checks.injection.http_post", new=AsyncMock(return_value=mock_response)):
+    with patch("src.checks.injection.mcp_post", new=AsyncMock(return_value=mock_response)):
         vuln = await check_path_traversal(server)
 
     assert vuln is None
@@ -210,7 +210,7 @@ async def test_path_no_matching_tools_skips_http():
     """Tools with no file-access pattern names are not probed."""
     server = make_server(tools=["get_status", "list_users"])
 
-    with patch("src.checks.injection.http_post", new=AsyncMock()) as mock_post:
+    with patch("src.checks.injection.mcp_post", new=AsyncMock()) as mock_post:
         vuln = await check_path_traversal(server)
 
     assert vuln is None

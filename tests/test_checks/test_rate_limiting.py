@@ -32,7 +32,7 @@ async def test_no_rate_limiting_detected():
     # Every request returns 200 — the server never throttles us
     always_ok = AsyncMock(return_value=(200, '{"ok": true}', {}))
 
-    with patch("src.checks.rate_limiting.http_post", new=always_ok):
+    with patch("src.checks.rate_limiting.mcp_post", new=always_ok):
         vuln = await check_rate_limiting(server)
 
     assert vuln is not None
@@ -58,7 +58,7 @@ async def test_rate_limiting_present_returns_none():
             return (429, '{"error": "too many requests"}', {})
         return (200, '{"ok": true}', {})
 
-    with patch("src.checks.rate_limiting.http_post", new=rate_limited):
+    with patch("src.checks.rate_limiting.mcp_post", new=rate_limited):
         vuln = await check_rate_limiting(server)
 
     # Fewer than 30 successful requests before being blocked → pass
@@ -82,7 +82,7 @@ async def test_weak_rate_limiting_detected():
             return (429, '{"error": "rate limit"}', {})
         return (200, '{"ok": true}', {})
 
-    with patch("src.checks.rate_limiting.http_post", new=weak_limit):
+    with patch("src.checks.rate_limiting.mcp_post", new=weak_limit):
         vuln = await check_rate_limiting(server)
 
     # 35 successes then throttled → weak, not absent
@@ -100,7 +100,7 @@ async def test_connection_error_returns_none():
     """
     server = make_server()
 
-    with patch("src.checks.rate_limiting.http_post", side_effect=ConnectionError("refused")):
+    with patch("src.checks.rate_limiting.mcp_post", side_effect=ConnectionError("refused")):
         vuln = await check_rate_limiting(server)
 
     assert vuln is None
