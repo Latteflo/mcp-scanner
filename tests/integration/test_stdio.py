@@ -4,6 +4,7 @@ import json
 import shlex
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -105,14 +106,16 @@ def test_commands_that_are_not_servers(command, reason):
 
 
 def test_secrets_stay_out_of_reports(tmp_path):
-    command = shlex.join([*habits(), "--api-key", "s3cret1", "--header", "Authorization: s3cret2"])
+    flag, header, variable = (uuid.uuid4().hex for _ in range(3))
+    command = shlex.join([*habits(), "--api-key", flag, "--header", f"Authorization: {header}"])
     texts = []
     for fmt in ("json", "html", "sarif"):
-        result = run("scan", "--stdio", command, "--env", "DB_PASSWORD=s3cret3", "-v",
+        result = run("scan", "--stdio", command, "--env", f"DB_PASSWORD={variable}", "-v",
                      "-f", fmt, "-o", tmp_path / fmt)
         texts += [result.output, (tmp_path / fmt).read_text()]
     assert "Tools: 2" in texts[0]
-    assert "s3cret" not in "".join(texts)
+    for secret in (flag, header, variable):
+        assert secret not in "".join(texts)
 
 
 # ── The process ───────────────────────────────────────────────────────────────
