@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.6.0] - 2026-12-27
+
+### Added
+- Command injection is found in tools that hide their output, by the delay of an injected `sleep`
+- SSRF and XXE are found in tools that hide their output, if the server runs on the same machine: the scanner opens a listener on 127.0.0.1 and sees the request arrive
+
+### Changed
+- These three checks report "inconclusive" instead of passing when a tool does not show enough to tell
+- SSRF is CRITICAL when a tool returns the content of a loopback address
+
 ## [0.5.0] - 2026-12-27
 
 ### Changed

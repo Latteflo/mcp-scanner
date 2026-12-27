@@ -10,7 +10,7 @@ import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Iterator, Optional, Sequence
+from typing import Any, Awaitable, Callable, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 
 @dataclass
@@ -65,6 +65,27 @@ def skip(reason: str, incomplete: bool = False) -> None:
     if log := _current.get():
         log.skip_reason = reason
         log.incomplete = incomplete
+
+
+async def judge_tools(
+    tools: Iterable[str], probe: Callable[[str], Awaitable[Tuple[Any, str]]]
+) -> List[Any]:
+    """
+    Probe each tool and return the findings.
+
+    ``probe`` returns (finding, doubt). A doubt says why neither a flaw nor its
+    absence could be shown, and keeps the check from passing.
+    """
+    found, unclear = [], []
+    for tool in tools:
+        finding, doubt = await probe(tool)
+        if finding:
+            found.append(finding)
+        elif doubt:
+            unclear.append(f"{tool} {doubt}")
+    if unclear:
+        skip("inconclusive: " + "; ".join(unclear), incomplete=True)
+    return found
 
 
 # ── Tool arguments ────────────────────────────────────────────────────────────
